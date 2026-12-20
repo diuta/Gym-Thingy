@@ -10,7 +10,7 @@ struct PlanWriter {
         if let found = try? context.fetch(descriptor).first {
             return found
         }
-        let created = MoveLevel(exerciseID: id, level: exercise.startLevel)
+        let created = MoveLevel(exerciseID: id, level: Ladder.startLevel)
         context.insert(created)
         return created
     }
@@ -32,6 +32,20 @@ struct PlanWriter {
                               target: target, sortIndex: entriesToday.count)
         context.insert(entry)
         return true
+    }
+
+    // Removes saved moves whose exercise is no longer in the library (for example after a dataset swap).
+    func removeMissingMoves() {
+        guard !ExerciseLibrary.shared.exercises.isEmpty else { return }
+        for entry in (try? context.fetch(FetchDescriptor<PlanEntry>())) ?? []
+        where ExerciseLibrary.shared.find(id: entry.exerciseID) == nil {
+            context.delete(entry)
+        }
+        for level in (try? context.fetch(FetchDescriptor<MoveLevel>())) ?? []
+        where ExerciseLibrary.shared.find(id: level.exerciseID) == nil {
+            context.delete(level)
+        }
+        try? context.save()
     }
 
     func delete(_ entry: PlanEntry) {

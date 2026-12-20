@@ -55,7 +55,7 @@ struct ShowPlanTool: Tool {
 // Lets the chat model look up which moves the library has for a goal or muscle.
 struct SearchLibraryTool: Tool {
     let name = "searchLibrary"
-    let description = "Searches the exercise library by a word like a move name, muscle, body part or goal (for example glutes, core, plank). Returns up to 10 matching move names."
+    let description = "Searches the exercise library by a word like a move name, muscle, body part or equipment (for example glutes, abs, plank, band). Returns up to 10 matching move names."
 
     @Generable
     struct Arguments {
@@ -66,10 +66,10 @@ struct SearchLibraryTool: Tool {
     func call(arguments: Arguments) async throws -> String {
         let word = arguments.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let matches = ExerciseLibrary.shared.exercises.filter { move in
-            let text = ([move.name, move.bodyPart] + (move.primaryMuscles ?? []) + (move.tags ?? [])).joined(separator: " ").lowercased()
+            let text = ([move.name, move.bodyPart, move.equipment] + move.primaryMuscles).joined(separator: " ").lowercased()
             return text.contains(word)
         }
         if matches.isEmpty { return "Nothing in the library matches '\(word)'." }
-        return matches.prefix(10).map { "\($0.name) (\($0.difficulty.rawValue))" }.joined(separator: ", ")
+        return matches.prefix(10).map(\.name).joined(separator: ", ")
     }
 }

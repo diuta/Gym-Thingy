@@ -27,6 +27,7 @@ extension Double {
 
 enum Ladder {
     static let levels = 1...12
+    static let startLevel = 2
     static let defaultBaseWeight = 10.0
     static let defaultWeightStep = 2.5
 

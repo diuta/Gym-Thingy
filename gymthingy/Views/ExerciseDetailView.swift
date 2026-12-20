@@ -14,22 +14,22 @@ struct ExerciseDetailView: View {
     var body: some View {
         Form {
             Section {
-                let startURL = ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "start")
-                let peakURL = ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "peak")
-                HStack {
-                    ExerciseImage(url: startURL)
-                    if startURL != peakURL {
-                        ExerciseImage(url: peakURL)
+                let animationURL = ExerciseImage.mediaURL(viewModel.exercise.animationFile)
+                Group {
+                    if animationURL != nil {
+                        AnimatedGIF(url: animationURL)
+                    } else {
+                        ExerciseImage(url: ExerciseImage.mediaURL(viewModel.exercise.imageFile))
                     }
                 }
                 .frame(height: imageHeight)
             }
 
             Section("About") {
-                Text(viewModel.exercise.description)
                 if let muscles = viewModel.musclesText {
                     LabeledContent("Muscles", value: muscles)
                 }
+                LabeledContent("Equipment", value: viewModel.exercise.equipment.prettyName)
             }
 
             if let moveLevel {
@@ -39,12 +39,6 @@ struct ExerciseDetailView: View {
             Section("Steps") {
                 ForEach(Array(viewModel.exercise.instructions.enumerated()), id: \.offset) { index, step in
                     Text("\(index + 1). \(step)")
-                }
-            }
-
-            if !viewModel.exercise.tips.isEmpty {
-                Section("Tips") {
-                    ForEach(viewModel.exercise.tips, id: \.self) { Text($0) }
                 }
             }
         }

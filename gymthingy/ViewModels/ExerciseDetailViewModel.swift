@@ -24,9 +24,7 @@ import SwiftData
     }
 
     var musclesText: String? {
-        guard let muscles = exercise.primaryMuscles, !muscles.isEmpty else { return nil }
-        return muscles
-            .map(\.prettyName)
-            .joined(separator: ", ")
+        if exercise.primaryMuscles.isEmpty { return nil }
+        return exercise.primaryMuscles.map(\.prettyName).joined(separator: ", ")
     }
 }

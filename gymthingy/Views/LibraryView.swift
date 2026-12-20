@@ -83,7 +83,7 @@ struct LibraryView: View {
             ExerciseThumbnail(exerciseID: exercise.id)
             VStack(alignment: .leading) {
                 Text(exercise.name).foregroundStyle(.primary)
-                Text("\(exercise.bodyPart.prettyName) · \(exercise.difficulty.rawValue.capitalized)")
+                Text(exercise.bodyPart.prettyName)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -97,10 +97,6 @@ struct LibraryView: View {
                     Text("All categories").tag(Category?.none)
                     ForEach(Category.allCases, id: \.self) { Text($0.title).tag(Category?.some($0)) }
                 }
-            }
-            Picker("Difficulty", selection: $viewModel.difficulty) {
-                Text("All difficulties").tag(Difficulty?.none)
-                ForEach(viewModel.difficulties, id: \.self) { Text($0.rawValue.capitalized).tag(Difficulty?.some($0)) }
             }
             Picker("Body part", selection: $viewModel.bodyPart) {
                 Text("All body parts").tag(String?.none)

@@ -36,10 +36,6 @@ struct ExerciseDetailView: View {
                 levelSection(moveLevel)
             }
 
-            if let entry = viewModel.entry {
-                targetSection(entry)
-            }
-
             Section("Steps") {
                 ForEach(Array(viewModel.exercise.instructions.enumerated()), id: \.offset) { index, step in
                     Text("\(index + 1). \(step)")
@@ -76,33 +72,6 @@ struct ExerciseDetailView: View {
                 Stepper("Step per level: \(moveLevel.weightStep.weightText)",
                         value: $moveLevel.weightStep,
                         in: 0...50, step: 0.5)
-            }
-        }
-    }
-
-    func targetSection(_ entry: PlanEntry) -> some View {
-        @Bindable var entry = entry
-        return Section("This card") {
-            Stepper("Sets: \(entry.sets)", value: $entry.sets, in: 1...20)
-
-            if entry.seconds != nil {
-                Stepper("Seconds: \(entry.seconds ?? 0)",
-                        value: Binding(get: { entry.seconds ?? 0 }, set: { entry.seconds = $0 }),
-                        in: 5...600, step: 5)
-            } else {
-                Stepper("Reps: \(entry.reps ?? 0)",
-                        value: Binding(get: { entry.reps ?? 0 }, set: { entry.reps = $0 }),
-                        in: 1...100)
-            }
-
-            if entry.weight != nil {
-                Stepper("Weight: \((entry.weight ?? 0).weightText)",
-                        value: Binding(get: { entry.weight ?? 0 }, set: { entry.weight = $0 }),
-                        in: 0...500, step: 2.5)
-            }
-
-            Button("Reset to level target") {
-                viewModel.resetTarget(of: entry, context: context)
             }
         }
     }

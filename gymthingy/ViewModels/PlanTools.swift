@@ -51,3 +51,25 @@ struct ShowPlanTool: Tool {
         PlanWriter(context: ModelContext(container)).summary()
     }
 }
+
+// Lets the chat model look up which moves the library has for a goal or muscle.
+struct SearchLibraryTool: Tool {
+    let name = "searchLibrary"
+    let description = "Searches the exercise library by a word like a move name, muscle, body part or goal (for example glutes, core, plank). Returns up to 10 matching move names."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "One search word, for example glutes")
+        var keyword: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let word = arguments.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let matches = ExerciseLibrary.shared.exercises.filter { move in
+            let text = ([move.name, move.bodyPart] + (move.primaryMuscles ?? []) + (move.tags ?? [])).joined(separator: " ").lowercased()
+            return text.contains(word)
+        }
+        if matches.isEmpty { return "Nothing in the library matches '\(word)'." }
+        return matches.prefix(10).map { "\($0.name) (\($0.difficulty.rawValue))" }.joined(separator: ", ")
+    }
+}

@@ -47,13 +47,18 @@ class ChatViewModel {
 
     private func makeSession() -> LanguageModelSession {
         LanguageModelSession(
-            tools: [AddToPlanTool(container: container), ShowPlanTool(container: container)],
+            tools: [AddToPlanTool(container: container), ShowPlanTool(container: container), SearchLibraryTool()],
             instructions: """
-            You are a friendly gym coach. Keep answers short. \
-            Only use moves that exist in the library: add them by calling the addToPlan tool. \
-            If the tool says no exercise was found, try again with a different name. \
-            Use showPlan to see the current plan. \
-            End any advice with "This isn't medical advice."
+            You are a friendly, knowledgeable fitness coach inside a gym app. \
+            Answer like a normal helpful coach: give clear, complete answers, not one-liners. \
+            When the user has a goal or problem (for example anterior pelvic tilt), first call searchLibrary \
+            to find matching moves in the app's library, and call showPlan to see what they already have saved. \
+            Tell them which library moves fit. If the library has few or none, also suggest other useful exercises \
+            from your own knowledge, but only when needed, and say clearly which ones are not in the library. \
+            Always include practical advice: how many sets and reps or how long to hold, how many times per week, \
+            rest, and form cues. \
+            Only add a move to the plan with addToPlan when the user asks for it, and only moves that exist in the library. \
+            If addToPlan says no exercise was found, try another name from searchLibrary.
             """
         )
     }
@@ -92,6 +97,9 @@ class ChatViewModel {
         } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
             self.session = makeSession()
             messages.append(ChatMessage(text: "That conversation got too long, so I started a new one. Please ask again.", isUser: false))
+        } catch LanguageModelSession.GenerationError.guardrailViolation {
+            // The on-device safety filter sometimes blocks harmless fitness questions.
+            messages.append(ChatMessage(text: "The on-device safety filter blocked that reply. Try rephrasing, for example by naming the exercise and day.", isUser: false))
         } catch {
             messages.append(ChatMessage(text: "Sorry, something went wrong: \(error.localizedDescription)", isUser: false))
         }

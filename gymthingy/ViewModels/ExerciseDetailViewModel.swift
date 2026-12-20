@@ -13,17 +13,14 @@ import SwiftData
     func setLevel(_ level: Int, context: ModelContext) {
         let moveLevel = PlanWriter(context: context).level(for: exercise)
         moveLevel.level = level
+        // Keep the card on the plan in step with the new level.
+        entry?.apply(moveLevel.target(for: exercise))
     }
 
     func libraryTarget(level: Int, context: ModelContext) -> Target {
         let moveLevel = PlanWriter(context: context).level(for: exercise)
         return Ladder.target(for: exercise.moveType, level: level,
                              baseWeight: moveLevel.baseWeight, weightStep: moveLevel.weightStep)
-    }
-
-    func resetTarget(of entry: PlanEntry, context: ModelContext) {
-        let moveLevel = PlanWriter(context: context).level(for: exercise)
-        entry.apply(moveLevel.target(for: exercise))
     }
 
     var musclesText: String? {

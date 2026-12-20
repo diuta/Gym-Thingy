@@ -27,9 +27,7 @@ struct PlanWriter {
             return false
         }
 
-        let moveLevel = level(for: exercise)
-        let target = Ladder.target(for: exercise.moveType, level: moveLevel.level,
-                                   baseWeight: moveLevel.baseWeight, weightStep: moveLevel.weightStep)
+        let target = level(for: exercise).target(for: exercise)
         let entry = PlanEntry(category: category, weekday: dayNumber, exerciseID: id,
                               target: target, sortIndex: entriesToday.count)
         context.insert(entry)

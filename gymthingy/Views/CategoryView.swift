@@ -37,7 +37,7 @@ struct CategoryView: View {
             .navigationTitle(viewModel.category.title)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingAddSheet = true } label: { Image(systemName: "plus") }
+                    Button { showingAddSheet = true } label: { Label("Add move", systemImage: "plus") }
                 }
             }
             .sheet(isPresented: $showingAddSheet) { addSheet }
@@ -55,9 +55,7 @@ struct CategoryView: View {
 
     func row(_ entry: PlanEntry) -> some View {
         HStack(spacing: 12) {
-            ExerciseImage(exerciseID: entry.exerciseID, pose: "start")
-                .frame(width: 48, height: 48)
-                .background(Color(.secondarySystemGroupedBackground))
+            ExerciseThumbnail(exerciseID: entry.exerciseID)
             VStack(alignment: .leading) {
                 Text(viewModel.title(for: entry))
                 Text(entry.target.text)
@@ -68,16 +66,9 @@ struct CategoryView: View {
     }
 
     var addSheet: some View {
-        VStack(spacing: 0) {
-            Picker("Day", selection: $chosenDay) {
-                ForEach(Weekday.allCases, id: \.self) { Text($0.name).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .padding()
-            LibraryView(category: viewModel.category) { exercise in
-                PlanWriter(context: context).add(exercise, to: viewModel.category, on: chosenDay)
-                showingAddSheet = false
-            }
-        }
+        LibraryView(category: viewModel.category, onPick: { exercise in
+            PlanWriter(context: context).add(exercise, to: viewModel.category, on: chosenDay)
+            showingAddSheet = false
+        }, day: $chosenDay)
     }
 }

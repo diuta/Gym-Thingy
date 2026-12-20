@@ -1,17 +1,12 @@
 import Foundation
+import FoundationModels
 
+@Generable
 enum Weekday: Int, CaseIterable {
     case monday = 1, tuesday, wednesday, thursday, friday, saturday, sunday
 
+    // weekdaySymbols starts on Sunday, so Monday (1) is index 1 and Sunday (7) is index 0.
     var name: String {
-        switch self {
-        case .monday: return "Monday"
-        case .tuesday: return "Tuesday"
-        case .wednesday: return "Wednesday"
-        case .thursday: return "Thursday"
-        case .friday: return "Friday"
-        case .saturday: return "Saturday"
-        case .sunday: return "Sunday"
-        }
+        Calendar.current.weekdaySymbols[rawValue % 7]
     }
 }

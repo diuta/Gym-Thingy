@@ -12,17 +12,28 @@ struct Target: Equatable {
         }
         let repsText = "\(sets) × \(reps ?? 0)"
         if let weight = weight {
-            let weightText = weight == weight.rounded() ? String(Int(weight)) : String(weight)
-            return "\(repsText) @ \(weightText) kg"
+            return "\(repsText) @ \(weight.weightText)"
         }
         return repsText
     }
 }
 
+extension Double {
+    // Weights are stored in kg. Shown with the locale's number format and unit name.
+    var weightText: String {
+        Measurement(value: self, unit: UnitMass.kilograms).formatted(.measurement(width: .abbreviated, usage: .asProvided))
+    }
+}
+
 enum Ladder {
-    static func target(for type: MoveType, level: Int, baseWeight: Double = 10, weightStep: Double = 2.5) -> Target {
-        let level = min(max(level, 1), 12)
-        let t = Double(level - 1) / 11
+    static let levels = 1...12
+    static let defaultBaseWeight = 10.0
+    static let defaultWeightStep = 2.5
+
+    static func target(for type: MoveType, level: Int,
+                       baseWeight: Double = defaultBaseWeight, weightStep: Double = defaultWeightStep) -> Target {
+        let level = min(max(level, levels.lowerBound), levels.upperBound)
+        let t = Double(level - 1) / Double(levels.count - 1)
 
         switch type {
         case .reps:

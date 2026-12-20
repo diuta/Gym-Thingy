@@ -13,35 +13,17 @@ struct AddToPlanTool: Tool {
     struct Arguments {
         @Guide(description: "Exercise name from the library")
         var exerciseName: String
-        @Guide(description: "calisthenics, gym or posture")
-        var category: String
-        @Guide(description: "Day of the week, like Monday")
-        var weekday: String
+        var category: Category
+        var weekday: Weekday
     }
 
     func call(arguments: Arguments) async throws -> String {
-        addMove(exerciseName: arguments.exerciseName, category: arguments.category, weekday: arguments.weekday)
-    }
-
-    func addMove(exerciseName: String, category: String, weekday: String) -> String {
-        let trimmedName = exerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedName.isEmpty {
-            return "No exercise named '' in the library."
-        }
-        guard let exercise = ExerciseLibrary.shared.find(name: trimmedName) else {
-            return "No exercise named '\(trimmedName)' in the library."
-        }
-        let categoryText = category.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let chosenCategory = Category(rawValue: categoryText.lowercased()) else {
-            return "Unknown category '\(categoryText)'. Use calisthenics, gym or posture."
-        }
-        let dayText = weekday.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let day = Weekday.allCases.first(where: { $0.name.lowercased() == dayText.lowercased() }) else {
-            return "Unknown day '\(dayText)'."
+        guard let exercise = ExerciseLibrary.shared.find(name: arguments.exerciseName) else {
+            return "No exercise named '\(arguments.exerciseName)' in the library. Try the exact name."
         }
 
         let context = ModelContext(container)
-        let wasAdded = PlanWriter(context: context).add(exercise, to: chosenCategory, on: day)
+        let wasAdded = PlanWriter(context: context).add(exercise, to: arguments.category, on: arguments.weekday)
         if !wasAdded {
             return "\(exercise.name) is already there."
         }
@@ -50,7 +32,7 @@ struct AddToPlanTool: Tool {
         } catch {
             return "Could not save: \(error.localizedDescription)"
         }
-        return "Added \(exercise.name) to \(chosenCategory.title) on \(day.name)."
+        return "Added \(exercise.name) to \(arguments.category.title) on \(arguments.weekday.name)."
     }
 }
 

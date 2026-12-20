@@ -3,15 +3,15 @@ import Foundation
 @Observable class LibraryViewModel {
     var searchText = ""
     var category: Category?
-    var difficulty: String?
+    var difficulty: Difficulty?
     var bodyPart: String?
 
     init(category: Category? = nil) {
         self.category = category
     }
 
-    let difficulties = ["beginner", "intermediate", "advanced"]
-    let bodyParts = ["back", "chest", "core", "full_body", "lower_arms", "lower_legs", "shoulders", "upper_arms", "upper_legs"]
+    let difficulties = Difficulty.allCases.filter { $0 != .other }
+    let bodyParts = Array(Set(ExerciseLibrary.shared.exercises.map(\.bodyPart))).sorted()
 
     var results: [Exercise] {
         let text = searchText.trimmingCharacters(in: .whitespaces).lowercased()
@@ -22,9 +22,5 @@ import Foundation
             if let bodyPart, exercise.bodyPart != bodyPart { return false }
             return true
         }
-    }
-
-    func prettyName(_ text: String) -> String {
-        text.replacingOccurrences(of: "_", with: " ").capitalized
     }
 }

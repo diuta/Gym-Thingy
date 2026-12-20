@@ -32,4 +32,11 @@ class PlanEntry {
     var target: Target {
         Target(sets: sets, reps: reps, seconds: seconds, weight: weight)
     }
+
+    func apply(_ target: Target) {
+        sets = target.sets
+        reps = target.reps
+        seconds = target.seconds
+        weight = target.weight
+    }
 }

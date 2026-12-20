@@ -13,10 +13,17 @@ class SpeechInputViewModel {
     var state: SpeechState = .idle
     var transcript = ""
     var isFinishing = false
+    // Text already in the field when dictation starts.
+    var baseText = ""
+    // Base text plus what was heard; the view shows this in the field.
+    var mergedText: String { baseText.isEmpty ? transcript : baseText + " " + transcript }
+
+    private var observers: [NSObjectProtocol] = []
 
     private var engine: AVAudioEngine?
     private var analyzer: SpeechAnalyzer?
     private var inputStream: AsyncStream<AnalyzerInput>.Continuation?
+    private var resultsToken = 0
     private var resultsTask: Task<Void, Never>?
 
     func toggle() async {
@@ -29,11 +36,8 @@ class SpeechInputViewModel {
         // Preparing is set first so stop() can cancel while we wait below.
         state = .preparing
         let micAllowed = await AVAudioApplication.requestRecordPermission()
-        let speechStatus = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
-        }
         if state != .preparing { return }
-        if !micAllowed || speechStatus != .authorized {
+        if !micAllowed {
             state = .denied
             return
         }
@@ -70,10 +74,13 @@ class SpeechInputViewModel {
         state = .idle
         if discardLateText {
             resultsTask?.cancel()
+            resultsToken += 1
             isFinishing = false
             transcript = ""
         }
         guard wasListening else { return }
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers = []
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
@@ -155,12 +162,23 @@ class SpeechInputViewModel {
         }
 
         resultsTask?.cancel()
+        isFinishing = false
         self.engine = engine
         self.analyzer = analyzer
         self.inputStream = continuation
         transcript = ""
         state = .listening
+        observers = [
+            AVAudioSession.interruptionNotification,
+            .AVAudioEngineConfigurationChange
+        ].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.stop()
+            }
+        }
 
+        resultsToken += 1
+        let token = resultsToken
         resultsTask = Task {
             var finishedText = ""
             do {
@@ -170,10 +188,10 @@ class SpeechInputViewModel {
                     if result.isFinal {
                         finishedText += text
                         let done = finishedText
-                        DispatchQueue.main.async { self.transcript = done }
+                        DispatchQueue.main.async { if token == self.resultsToken { self.transcript = done } }
                     } else {
                         let live = finishedText + text
-                        DispatchQueue.main.async { self.transcript = live }
+                        DispatchQueue.main.async { if token == self.resultsToken { self.transcript = live } }
                     }
                 }
             } catch {}

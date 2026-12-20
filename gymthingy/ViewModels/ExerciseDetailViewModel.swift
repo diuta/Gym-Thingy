@@ -12,7 +12,7 @@ import SwiftData
 
     func setLevel(_ level: Int, context: ModelContext) {
         let moveLevel = PlanWriter(context: context).level(for: exercise)
-        moveLevel.level = min(max(level, 1), 12)
+        moveLevel.level = level
     }
 
     func libraryTarget(level: Int, context: ModelContext) -> Target {
@@ -23,18 +23,13 @@ import SwiftData
 
     func resetTarget(of entry: PlanEntry, context: ModelContext) {
         let moveLevel = PlanWriter(context: context).level(for: exercise)
-        let target = Ladder.target(for: exercise.moveType, level: moveLevel.level,
-                                   baseWeight: moveLevel.baseWeight, weightStep: moveLevel.weightStep)
-        entry.sets = target.sets
-        entry.reps = target.reps
-        entry.seconds = target.seconds
-        entry.weight = target.weight
+        entry.apply(moveLevel.target(for: exercise))
     }
 
     var musclesText: String? {
         guard let muscles = exercise.primaryMuscles, !muscles.isEmpty else { return nil }
         return muscles
-            .map { $0.replacingOccurrences(of: "_", with: " ").capitalized }
+            .map(\.prettyName)
             .joined(separator: ", ")
     }
 }

@@ -5,6 +5,7 @@ struct ExerciseDetailView: View {
     @Environment(\.modelContext) private var context
     @State private var viewModel: ExerciseDetailViewModel
     @State private var moveLevel: MoveLevel?
+    @ScaledMetric private var imageHeight = 160.0
 
     init(exercise: Exercise, entry: PlanEntry?) {
         _viewModel = State(initialValue: ExerciseDetailViewModel(exercise: exercise, entry: entry))
@@ -13,14 +14,15 @@ struct ExerciseDetailView: View {
     var body: some View {
         Form {
             Section {
+                let startURL = ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "start")
+                let peakURL = ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "peak")
                 HStack {
-                    ExerciseImage(exerciseID: viewModel.exercise.id, pose: "start")
-                    if ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "start")
-                        != ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "peak") {
-                        ExerciseImage(exerciseID: viewModel.exercise.id, pose: "peak")
+                    ExerciseImage(url: startURL)
+                    if startURL != peakURL {
+                        ExerciseImage(url: peakURL)
                     }
                 }
-                .frame(height: 160)
+                .frame(height: imageHeight)
             }
 
             Section("About") {
@@ -58,20 +60,21 @@ struct ExerciseDetailView: View {
     }
 
     func levelSection(_ moveLevel: MoveLevel) -> some View {
-        Section("Level") {
+        @Bindable var moveLevel = moveLevel
+        return Section("Level") {
             Stepper("Level \(moveLevel.level)", value: Binding(
                 get: { moveLevel.level },
                 set: { viewModel.setLevel($0, context: context) }
-            ), in: 1...12)
+            ), in: Ladder.levels)
             Text("Target: \(viewModel.libraryTarget(level: moveLevel.level, context: context).text)")
                 .foregroundStyle(.secondary)
 
             if viewModel.exercise.moveType == .weighted {
-                Stepper("Base weight: \(moveLevel.baseWeight.formatted()) kg",
-                        value: Binding(get: { moveLevel.baseWeight }, set: { moveLevel.baseWeight = $0 }),
+                Stepper("Base weight: \(moveLevel.baseWeight.weightText)",
+                        value: $moveLevel.baseWeight,
                         in: 0...500, step: 2.5)
-                Stepper("Step per level: \(moveLevel.weightStep.formatted()) kg",
-                        value: Binding(get: { moveLevel.weightStep }, set: { moveLevel.weightStep = $0 }),
+                Stepper("Step per level: \(moveLevel.weightStep.weightText)",
+                        value: $moveLevel.weightStep,
                         in: 0...50, step: 0.5)
             }
         }
@@ -93,7 +96,7 @@ struct ExerciseDetailView: View {
             }
 
             if entry.weight != nil {
-                Stepper("Weight: \((entry.weight ?? 0).formatted()) kg",
+                Stepper("Weight: \((entry.weight ?? 0).weightText)",
                         value: Binding(get: { entry.weight ?? 0 }, set: { entry.weight = $0 }),
                         in: 0...500, step: 2.5)
             }

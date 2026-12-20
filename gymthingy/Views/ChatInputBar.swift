@@ -61,13 +61,13 @@ struct ChatInputBar: View {
                     .glassEffect(.regular.interactive(), in: .capsule)
 
                 if showsSend {
-                    Button(action: onSend) { buttonLabel }
+                    Button(action: onSend) { Label("Send", systemImage: "arrow.up").labelStyle(.iconOnly) }
                         .buttonStyle(.glassProminent)
                         .buttonBorderShape(.circle)
                         .controlSize(.large)
                         .disabled(!canSend)
                 } else {
-                    Button(action: onMicTap) { buttonLabel }
+                    Button(action: onMicTap) { micLabel }
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                         .controlSize(.large)
@@ -78,11 +78,12 @@ struct ChatInputBar: View {
     }
 
     @ViewBuilder
-    private var buttonLabel: some View {
-        if !showsSend && speechState == .preparing {
+    private var micLabel: some View {
+        if speechState == .preparing {
             ProgressView()
         } else {
-            Image(systemName: showsSend ? "arrow.up" : micIcon)
+            Label(speechState == .listening ? "Stop dictation" : "Dictate", systemImage: micIcon)
+                .labelStyle(.iconOnly)
                 .contentTransition(.symbolEffect(.replace))
         }
     }

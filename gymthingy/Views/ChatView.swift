@@ -14,7 +14,10 @@ private struct ChatScreen: View {
     @State private var viewModel: ChatViewModel
     @State private var speech = SpeechInputViewModel()
     @State private var draft = ""
-    @State private var baseText = ""
+    @State private var lastMergedText: String?
+    @Environment(\.scenePhase) private var scenePhase
+    @ScaledMetric private var bubblePadding = 10.0
+    @ScaledMetric private var bubbleRadius = 20.0
 
     init(container: ModelContainer) {
         _viewModel = State(initialValue: ChatViewModel(container: container))
@@ -29,15 +32,12 @@ private struct ChatScreen: View {
                     .safeAreaInset(edge: .bottom, spacing: 8) {
                         ChatInputBar(text: $draft, isBusy: viewModel.isAnswering, speechState: speech.state, onMicTap: { startOrStopMic() }, onSend: { sendDraft() })
                     }
-                    .onChange(of: speech.transcript) {
-                        if speech.state == .listening || speech.isFinishing {
-                            draft = baseText.isEmpty ? speech.transcript : baseText + " " + speech.transcript
-                        }
-                    }
-                    .onChange(of: speech.isFinishing) {
-                        if !speech.isFinishing && !speech.transcript.isEmpty {
-                            draft = baseText.isEmpty ? speech.transcript : baseText + " " + speech.transcript
-                        }
+                    .onChange(of: speech.mergedText) {
+                        // Late words only land while the field still holds our last dictation.
+                        guard speech.state == .listening || speech.isFinishing else { return }
+                        if let last = lastMergedText, last != draft { return }
+                        draft = speech.mergedText
+                        lastMergedText = draft
                     }
                     .onDisappear { speech.stop() }
                     .navigationBarTitleDisplayMode(.inline)
@@ -47,12 +47,14 @@ private struct ChatScreen: View {
                                 speech.stop(discardLateText: true)
                                 viewModel.startNewChat()
                             } label: {
-                                Image(systemName: "square.and.pencil")
+                                Label("New chat", systemImage: "square.and.pencil")
                             }
-                            .accessibilityLabel("New chat")
                         }
                     }
             }
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { viewModel.refreshAvailability() }
         }
     }
 
@@ -64,41 +66,40 @@ private struct ChatScreen: View {
                 .foregroundStyle(.primary.opacity(0.7))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(viewModel.messages) { message in
-                            if message.isUser {
-                                Text(message.text)
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                    .background(RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemFill)))
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                                    .padding(.leading, 48)
-                                    .id(message.id)
-                            } else {
-                                Text(message.text)
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .id(message.id)
-                            }
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(viewModel.messages) { message in
+                        if message.isUser {
+                            Text(message.text)
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, bubblePadding * 1.4)
+                                .padding(.vertical, bubblePadding)
+                                .background(RoundedRectangle(cornerRadius: bubbleRadius).fill(Color(.secondarySystemFill)))
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.leading, 48)
+                        } else {
+                            Text(message.text)
+                                .foregroundStyle(.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .padding()
-                }
-                .scrollDismissesKeyboard(.immediately)
-                .onChange(of: viewModel.messages.count) {
-                    if let last = viewModel.messages.last {
-                        proxy.scrollTo(last.id, anchor: .bottom)
+                    if viewModel.isAnswering, viewModel.messages.last?.isUser == true {
+                        ProgressView().frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                .padding()
             }
+            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .scrollDismissesKeyboard(.immediately)
         }
     }
 
     private func startOrStopMic() {
-        baseText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if speech.state != .listening {
+            speech.baseText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            lastMergedText = nil
+        }
         Task { await speech.toggle() }
     }
 

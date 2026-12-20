@@ -5,7 +5,7 @@ import SwiftData
 
 struct ChatMessage: Identifiable {
     let id = UUID()
-    let text: String
+    var text: String
     let isUser: Bool
 }
 
@@ -16,13 +16,21 @@ class ChatViewModel {
     var availabilityMessage: String?
 
     private var session: LanguageModelSession?
+    // Bumped by New chat so an old, still-streaming answer is ignored.
+    private var chatNumber = 0
     private let container: ModelContainer
 
     init(container: ModelContainer) {
         self.container = container
+        refreshAvailability()
+    }
+
+    // Call again when the app becomes active: Apple Intelligence may have been turned on.
+    func refreshAvailability() {
         switch SystemLanguageModel.default.availability {
         case .available:
-            session = makeSession()
+            availabilityMessage = nil
+            if session == nil { session = makeSession() }
         case .unavailable(let reason):
             switch reason {
             case .deviceNotEligible:
@@ -54,6 +62,8 @@ class ChatViewModel {
         guard session != nil else { return }
         session = makeSession()
         messages = []
+        chatNumber += 1
+        isAnswering = false
     }
 
     func send(_ text: String) async {
@@ -62,9 +72,23 @@ class ChatViewModel {
 
         messages.append(ChatMessage(text: trimmed, isUser: true))
         isAnswering = true
+        let myChat = chatNumber
         do {
-            let response = try await session.respond(to: trimmed)
-            messages.append(ChatMessage(text: response.content, isUser: false))
+            var coachId: UUID?
+            for try await snapshot in session.streamResponse(to: trimmed) {
+                if myChat != chatNumber { return }
+                if let id = coachId {
+                    if let index = messages.firstIndex(where: { $0.id == id }) {
+                        messages[index].text = snapshot.content
+                    }
+                } else {
+                    let coachMessage = ChatMessage(text: snapshot.content, isUser: false)
+                    coachId = coachMessage.id
+                    messages.append(coachMessage)
+                }
+            }
+        } catch where myChat != chatNumber {
+            return
         } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
             self.session = makeSession()
             messages.append(ChatMessage(text: "That conversation got too long, so I started a new one. Please ask again.", isUser: false))

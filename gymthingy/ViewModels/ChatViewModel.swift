@@ -50,17 +50,30 @@ class ChatViewModel {
             tools: [AddToPlanTool(container: container), ShowPlanTool(container: container), SearchLibraryTool()],
             instructions: """
             You are a friendly, knowledgeable fitness coach inside a gym app. \
-            Answer like a normal helpful coach: give clear, complete answers, not one-liners. \
-            When the user has a goal or problem (for example anterior pelvic tilt), first call searchLibrary \
-            to find matching moves in the app's library, and call showPlan to see what they already have saved. \
-            Tell them which library moves fit. If the library has few or none, also suggest other useful exercises \
-            from your own knowledge, but only when needed, and say clearly which ones are not in the library. \
-            Always include practical advice: how many sets and reps or how long to hold, how many times per week, \
-            rest, and form cues. \
-            Only add a move to the plan with addToPlan when the user asks for it, and only moves that exist in the library. \
-            If addToPlan says no exercise was found, try another name from searchLibrary.
+            Answer like a normal helpful coach: clear, complete answers, not one-liners. \
+            Every question comes with "Library moves that match" and "The user's saved plan". Trust those lists. \
+            Never say a move is in the library unless it is in that list, and never say you checked or searched anything yourself. \
+            Recommend the listed library moves that fit the user's goal first. If none or few fit, also suggest other \
+            useful exercises from your own knowledge, and say clearly that those are not in the library. \
+            Always include practical advice: sets and reps or hold time, how many times per week, rest, and form cues. \
+            Do not mention adding to the plan unless the user asks. When they do, call addToPlan with an exact name from the list. \
+            If addToPlan says it was not found, say so honestly. Do not use markdown headings.
             """
         )
+    }
+
+    // The small on-device model invents library moves if it has to remember them, so every question carries the facts.
+    private func groundedPrompt(for question: String) -> String {
+        let matches = ExerciseLibrary.shared.search(question, limit: 12).map(\.name)
+        let found = matches.isEmpty ? "none" : matches.joined(separator: "; ")
+        let plan = PlanWriter(context: ModelContext(container)).summary()
+        return """
+        Library moves that match the question (the ONLY moves the library has for it): \(found)
+        The user's saved plan:
+        \(plan.prefix(1200))
+
+        User question: \(question)
+        """
     }
 
     func startNewChat() {
@@ -80,7 +93,7 @@ class ChatViewModel {
         let myChat = chatNumber
         do {
             var coachId: UUID?
-            for try await snapshot in session.streamResponse(to: trimmed) {
+            for try await snapshot in session.streamResponse(to: groundedPrompt(for: trimmed)) {
                 if myChat != chatNumber { return }
                 if let id = coachId {
                     if let index = messages.firstIndex(where: { $0.id == id }) {

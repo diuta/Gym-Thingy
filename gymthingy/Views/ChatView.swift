@@ -23,6 +23,12 @@ private struct ChatScreen: View {
         _viewModel = State(initialValue: ChatViewModel(container: container))
     }
 
+    // The model writes **bold** and *italic*. Keep line breaks, fall back to plain text if it can't be read.
+    static func formatted(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
     var body: some View {
         NavigationStack {
             if let message = viewModel.availabilityMessage {
@@ -70,7 +76,7 @@ private struct ChatScreen: View {
                 LazyVStack(spacing: 12) {
                     ForEach(viewModel.messages) { message in
                         if message.isUser {
-                            Text(message.text)
+                            Text(Self.formatted(message.text))
                                 .foregroundStyle(.primary)
                                 .padding(.horizontal, bubblePadding * 1.4)
                                 .padding(.vertical, bubblePadding)
@@ -78,7 +84,7 @@ private struct ChatScreen: View {
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .padding(.leading, 48)
                         } else {
-                            Text(message.text)
+                            Text(Self.formatted(message.text))
                                 .foregroundStyle(.primary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }

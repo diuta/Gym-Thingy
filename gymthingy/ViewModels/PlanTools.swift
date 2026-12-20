@@ -64,12 +64,8 @@ struct SearchLibraryTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let word = arguments.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let matches = ExerciseLibrary.shared.exercises.filter { move in
-            let text = ([move.name, move.bodyPart, move.equipment] + move.primaryMuscles).joined(separator: " ").lowercased()
-            return text.contains(word)
-        }
-        if matches.isEmpty { return "Nothing in the library matches '\(word)'." }
-        return matches.prefix(10).map(\.name).joined(separator: ", ")
+        let matches = ExerciseLibrary.shared.search(arguments.keyword)
+        if matches.isEmpty { return "Nothing in the library matches '\(arguments.keyword)'." }
+        return matches.map(\.name).joined(separator: ", ")
     }
 }

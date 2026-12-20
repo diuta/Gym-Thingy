@@ -1,5 +1,11 @@
 import Foundation
 
+struct ProblemMoves {
+    let strengthen: [Exercise]
+    let stretch: [Exercise]
+    let musclesWithoutMoves: [String] // for example "deep cervical flexor (strengthen)"
+}
+
 struct ExerciseLibrary {
     let exercises: [Exercise]
     var loadError: String?
@@ -27,22 +33,58 @@ struct ExerciseLibrary {
         self.loadError = loadError
     }
 
+    private static let ignoredWords: Set<String> = [
+        "the", "and", "that", "with", "have", "having", "what", "are", "best", "exercise", "exercises",
+        "library", "help", "fix", "how", "can", "you", "for", "from", "this", "major", "some", "need", "want",
+        "add", "them", "those", "plan", "please", "yes", "okay", "thanks", "hello", "test", "day",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+    // The words typed by the user, and the synonyms found for them.
+    private func searchWords(_ text: String) -> (words: [String], related: [String]) {
+        let words = text.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count > 2 && !Self.ignoredWords.contains($0) }
+        return (words, SearchSynonyms.expand(text))
+    }
+
+    // A hit in the name beats a hit in the muscles; words typed by the user count double.
+    private func wordScore(_ move: Exercise, _ words: [String], _ related: [String]) -> Int {
+        let name = move.name.lowercased()
+        let others = ([move.bodyPart, move.equipment] + move.primaryMuscles).joined(separator: " ").lowercased()
+        func points(_ word: String) -> Int { name.contains(word) ? 2 : (others.contains(word) ? 1 : 0) }
+        return 2 * words.map(points).reduce(0, +) + related.map(points).reduce(0, +)
+    }
+
     // Ranks moves by how well name, body part, equipment and muscles match the words in the text.
     func search(_ text: String, limit: Int = 10) -> [Exercise] {
-        let ignored: Set<String> = ["the", "and", "that", "with", "have", "having", "what", "are", "best", "exercise", "exercises",
-                                    "library", "help", "fix", "how", "can", "you", "for", "from", "this", "major", "some", "need", "want"]
-        let words = text.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count > 2 && !ignored.contains($0) }
-        let related = SearchSynonyms.expand(text)
-        if words.isEmpty && related.isEmpty { return [] }
-        let scored = exercises.compactMap { move -> (Exercise, Int)? in
-            let name = move.name.lowercased()
-            let others = ([move.bodyPart, move.equipment] + move.primaryMuscles).joined(separator: " ").lowercased()
-            // A hit in the name beats a hit in the muscles; words typed by the user count double.
-            func points(_ word: String) -> Int { name.contains(word) ? 2 : (others.contains(word) ? 1 : 0) }
-            let score = 2 * words.map(points).reduce(0, +) + related.map(points).reduce(0, +)
-            return score > 0 ? (move, score) : nil
-        }
+        let (words, related) = searchWords(text)
+        let scored = exercises.map { ($0, wordScore($0, words, related)) }.filter { $0.1 > 0 }
         return scored.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
+    }
+
+    // Moves for the muscles a problem involves: strengthening moves, stretches, and muscles the library has nothing for.
+    func moves(for facts: ProblemFacts, leftoverWords: String, perMuscle: Int = 3, limit: Int = 12) -> ProblemMoves {
+        let (words, related) = searchWords(leftoverWords)
+        var withoutMoves: [String] = []
+
+        func pick(_ muscles: [ArticleMuscle], stretches: Bool, role: String) -> [Exercise] {
+            var chosen: [Exercise] = []
+            for muscle in muscles {
+                let candidates = exercises
+                    .filter { $0.isStretch == stretches && !Set(muscle.libraryLabels).isDisjoint(with: $0.primaryMuscles) }
+                    .map { move -> (Exercise, Int) in
+                        let isMainMuscle = muscle.libraryLabels.contains(move.primaryMuscles.first ?? "")
+                        return (move, (isMainMuscle ? 3 : 1) + wordScore(move, words, related))
+                    }
+                    .sorted { $0.1 > $1.1 }
+                    .prefix(perMuscle)
+                if candidates.isEmpty { withoutMoves.append("\(muscle.name) (\(role))") }
+                for (move, _) in candidates where !chosen.contains(where: { $0.id == move.id }) { chosen.append(move) }
+            }
+            return Array(chosen.prefix(limit))
+        }
+
+        let strengthen = pick(facts.strengthen, stretches: false, role: "strengthen")
+        let stretch = pick(facts.stretch, stretches: true, role: "stretch")
+        return ProblemMoves(strengthen: strengthen, stretch: stretch, musclesWithoutMoves: withoutMoves)
     }
 
     func find(id: String) -> Exercise? {

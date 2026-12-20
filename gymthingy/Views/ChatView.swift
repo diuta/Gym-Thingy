@@ -90,7 +90,13 @@ private struct ChatScreen: View {
                         }
                     }
                     if viewModel.isAnswering, viewModel.messages.last?.isUser == true {
-                        ProgressView().frame(maxWidth: .infinity, alignment: .leading)
+                        HStack {
+                            ProgressView()
+                            if let status = viewModel.statusText {
+                                Text(status).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding()

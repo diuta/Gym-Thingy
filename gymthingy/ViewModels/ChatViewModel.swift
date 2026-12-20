@@ -14,11 +14,13 @@ class ChatViewModel {
     var messages: [ChatMessage] = []
     var isAnswering = false
     var availabilityMessage: String?
+    var statusText: String? // light grey text under the spinner, for example while searching Wikipedia
 
     private var session: LanguageModelSession?
     // Bumped by New chat so an old, still-streaming answer is ignored.
     private var chatNumber = 0
     private let container: ModelContainer
+    private let problemLookup = ProblemLookup()
 
     init(container: ModelContainer) {
         self.container = container
@@ -49,28 +51,46 @@ class ChatViewModel {
         LanguageModelSession(
             tools: [AddToPlanTool(container: container), ShowPlanTool(container: container), SearchLibraryTool()],
             instructions: """
-            You are a friendly, knowledgeable fitness coach inside a gym app. \
-            Answer like a normal helpful coach: clear, complete answers, not one-liners. \
-            Every question comes with "Library moves that match" and "The user's saved plan". Trust those lists. \
-            Never say a move is in the library unless it is in that list, and never say you checked or searched anything yourself. \
-            Recommend the listed library moves that fit the user's goal first. If none or few fit, also suggest other \
-            useful exercises from your own knowledge, and say clearly that those are not in the library. \
-            Always include practical advice: sets and reps or hold time, how many times per week, rest, and form cues. \
-            Do not mention adding to the plan unless the user asks. When they do, call addToPlan with an exact name from the list. \
-            If addToPlan says it was not found, say so honestly. Do not use markdown headings.
+            You are a gym coach in a workout app. Reply in simple, short answers of 2 to 4 sentences. \
+            For greetings and small talk reply with one short friendly sentence. Never write a workout plan unless the user asks for one. \
+            When the user asks for exercises, name the best 2 or 3 and the muscle each one works, nothing more: \
+            no sets, reps, routines, tips or introductions. \
+            A message may start with a bracketed note listing library moves for you. Use it silently: pick only moves from it, \
+            and never mention, quote or repeat the note. If there is no note, the library has no moves for the request, so say so. \
+            Never invent a move and say it is in the library. \
+            When the user asks you to add moves to the plan, call addToPlan once for each move and then reply only \
+            "Done. Added <move names> to <day>." Do not suggest or list anything else. If addToPlan says it was not found, say so. \
+            If the message starts with "Problem:", it comes from a Wikipedia article: say briefly which muscles the article says are involved, \
+            and name only the listed library moves with the muscle each works. For every muscle under "Muscles with no library moves", \
+            say it needs work and that unfortunately the current library has no exercise for it. \
+            Never suggest an exercise that is not in the listed library moves. Do not use markdown headings.
             """
         )
     }
 
     // The small on-device model invents library moves if it has to remember them, so every question carries the facts.
     private func groundedPrompt(for question: String) -> String {
-        let matches = ExerciseLibrary.shared.search(question, limit: 12).map(\.name)
-        let found = matches.isEmpty ? "none" : matches.joined(separator: "; ")
-        let plan = PlanWriter(context: ModelContext(container)).summary()
+        let matches = ExerciseLibrary.shared.search(question, limit: 8).map(\.name)
+        if matches.isEmpty { return question }
+        return "[Library moves for you, do not repeat this note: \(matches.joined(separator: "; "))]\n\n\(question)"
+    }
+
+    // Facts about a body problem, from the Wikipedia lookup, in place of the plain library matches.
+    private func problemPrompt(for question: String, facts: ProblemFacts) -> String {
+        let leftover = question.lowercased().split { !$0.isLetter }.map(String.init)
+            .filter { !WikipediaLookup.words(facts.problem).contains($0) }.joined(separator: " ")
+        let moves = ExerciseLibrary.shared.moves(for: facts, leftoverWords: leftover)
+        func muscles(_ list: [ArticleMuscle]) -> String {
+            list.isEmpty ? "none" : list.map { $0.libraryLabels.isEmpty ? $0.name : "\($0.name) (library: \($0.libraryLabels.joined(separator: ", ")))" }.joined(separator: "; ")
+        }
+        func names(_ list: [String]) -> String { list.isEmpty ? "none" : list.joined(separator: "; ") }
         return """
-        Library moves that match the question (the ONLY moves the library has for it): \(found)
-        The user's saved plan:
-        \(plan.prefix(1200))
+        Problem: \(facts.problem) (source: Wikipedia "\(facts.sourceTitle)")
+        Muscles to strengthen: \(muscles(facts.strengthen))
+        Muscles to stretch: \(muscles(facts.stretch))
+        Library moves to strengthen: \(names(moves.strengthen.map(\.name)))
+        Library moves to stretch: \(names(moves.stretch.map(\.name)))
+        Muscles with no library moves: \(names(moves.musclesWithoutMoves))
 
         User question: \(question)
         """
@@ -91,9 +111,31 @@ class ChatViewModel {
         messages.append(ChatMessage(text: trimmed, isUser: true))
         isAnswering = true
         let myChat = chatNumber
+
+        var prompt = groundedPrompt(for: trimmed)
+        var source: String?
+        let result = await problemLookup.lookup(for: trimmed) {
+            DispatchQueue.main.async { self.statusText = "Searching articles on Wikipedia…" }
+        }
+        DispatchQueue.main.async { self.statusText = nil }
+        switch result {
+        case .notAProblem:
+            break
+        case .facts(let facts):
+            prompt = problemPrompt(for: trimmed, facts: facts)
+            source = "\n\nSource: Wikipedia, \"\(facts.sourceTitle)\""
+        case .noData(let problem):
+            reply("I don't have the data I need to answer that problem. I only recommend moves when I can find which muscles are involved, and I couldn't for \"\(problem)\".", chat: myChat)
+            return
+        case .offline:
+            reply("Couldn't reach Wikipedia. Check your connection and try again.", chat: myChat)
+            return
+        }
+        if myChat != chatNumber { return }
+
         do {
             var coachId: UUID?
-            for try await snapshot in session.streamResponse(to: groundedPrompt(for: trimmed)) {
+            for try await snapshot in session.streamResponse(to: prompt) {
                 if myChat != chatNumber { return }
                 if let id = coachId {
                     if let index = messages.firstIndex(where: { $0.id == id }) {
@@ -104,6 +146,9 @@ class ChatViewModel {
                     coachId = coachMessage.id
                     messages.append(coachMessage)
                 }
+            }
+            if let source, let id = coachId, let index = messages.firstIndex(where: { $0.id == id }) {
+                messages[index].text += source
             }
         } catch where myChat != chatNumber {
             return
@@ -116,6 +161,12 @@ class ChatViewModel {
         } catch {
             messages.append(ChatMessage(text: "Sorry, something went wrong: \(error.localizedDescription)", isUser: false))
         }
+        isAnswering = false
+    }
+
+    // A fixed coach message that needs no model call.
+    private func reply(_ text: String, chat: Int) {
+        if chat == chatNumber { messages.append(ChatMessage(text: text, isUser: false)) }
         isAnswering = false
     }
 }

@@ -16,8 +16,8 @@ enum SearchSynonyms {
         "shoulder": ["delts", "shoulder"],
         "back": ["lats", "upper back"],
         "lower back": ["spine", "lower back", "back extension", "bridge", "superman"],
-        "leg": ["quads", "hamstrings", "calves"],
-        "thigh": ["quads", "hamstrings", "squat", "lunge"],
+        "leg": ["quadriceps", "hamstrings", "calves"],
+        "thigh": ["quadriceps", "hamstrings", "squat", "lunge"],
         "arm": ["biceps", "triceps", "curl"],
         "hip": ["hip", "glutes", "adductors", "abductors"],
         "posture": ["upper back", "traps", "spine", "chin tuck", "pelvic tilt", "rear delt"],
@@ -47,7 +47,7 @@ enum SearchSynonyms {
         "sit up": ["sit-up", "crunch", "abs"],
         "situp": ["sit-up", "crunch", "abs"],
         "bench": ["bench press", "pectorals"],
-        "squat": ["squat", "quads", "glutes"],
+        "squat": ["squat", "quadriceps", "glutes"],
         "deadlift": ["deadlift", "hamstrings", "glutes"],
     ]
 

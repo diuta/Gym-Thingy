@@ -51,6 +51,7 @@ def categories(name, equipment, body_part, target, kind):
 
 raw = json.loads((dataset / "data" / "exercises.json").read_text())
 overrides = json.loads((repo / "tools" / "overrides.json").read_text())
+muscle_labels = json.loads((repo / "tools" / "muscle_labels.json").read_text())  # merges duplicate muscle labels
 
 # Start clean so no old RepDB file is bundled.
 (resources / "exercises.json").unlink(missing_ok=True)
@@ -69,6 +70,7 @@ for item in raw:
     equipment, body_part, target = item["equipment"], item["body_part"], item["target"]
     muscles = []
     for muscle in [target] + item.get("secondary_muscles", []):
+        muscle = muscle_labels.get(muscle, muscle)
         if muscle not in muscles:
             muscles.append(muscle)
     kind = move_type(name, equipment, body_part)

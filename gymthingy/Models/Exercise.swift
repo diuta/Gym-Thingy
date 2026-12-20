@@ -39,6 +39,10 @@ extension SafeEnum {
 }
 
 extension Exercise {
+    var isStretch: Bool {
+        categories.contains("posture") || name.lowercased().range(of: #"\b(stretch|pose|mobility)\b"#, options: .regularExpression) != nil
+    }
+
     func isIn(_ chosenCategory: Category) -> Bool {
         categories.contains(chosenCategory.rawValue)
     }

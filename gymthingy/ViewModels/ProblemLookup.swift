@@ -61,6 +61,7 @@ struct ProblemLookup {
 
     // Sorts the message: a body problem (with its phrase), a request for exercises, a plan action, or plain chat.
     func readIntent(_ message: String) async -> (kind: MessageKind, problem: String?) {
+        if let problem = Self.namedProblem(in: message) { return (.problem, problem) }
         let session = LanguageModelSession(instructions: """
             Sort the user's message. problem = they describe a body problem, pain, posture issue or imbalance; copy it as a short phrase \
             of 2 to 4 words exactly as they wrote it, keeping qualifiers such as anterior, posterior, left or right. exerciseRequest = they ask for exercises, a muscle, a body part or a goal, including wanting something bigger, stronger or leaner or saying what equipment they have \
@@ -73,7 +74,7 @@ struct ProblemLookup {
             let phrase = intent.problem.trimmingCharacters(in: .whitespacesAndNewlines)
             // The small model sometimes returns an example from its instructions; the phrase must really be in the message.
             if phrase.isEmpty || !message.lowercased().contains(phrase.lowercased()) {
-                return (ExerciseLibrary.shared.search(message, limit: 1).isEmpty ? .chat : .exerciseRequest, nil)
+                return (kindFromLibrary(message), nil)
             }
             // "shoulders", "abs" or "push-up" is a goal or an exercise, not a problem. So is "bigger arms".
             return isLibraryTerm(phrase) || hasGoalWord(phrase) ? (.exerciseRequest, nil) : (.problem, phrase)
@@ -81,8 +82,43 @@ struct ProblemLookup {
             #if DEBUG
             print("[lookup] intent reader failed: \(error)")
             #endif
-            return (.chat, nil)
+            // The safety filter refuses some harmless messages, so don't treat those as small talk.
+            return (kindFromLibrary(message), nil)
         }
+    }
+
+    private static let commonProblems = [
+        "anterior pelvic tilt", "posterior pelvic tilt", "lateral pelvic tilt", "forward head posture", "forward head",
+        "tech neck", "text neck", "rounded shoulders", "winged scapula", "kyphosis", "lordosis", "scoliosis",
+        "upper crossed syndrome", "lower crossed syndrome"]
+
+    // Common posture problems are recognised without the AI, so "I only have dumbbells, fix my anterior pelvic tilt"
+    // is never taken for a plain exercise request. Returns the correct spelling; long words may have one typo.
+    // A message with a weekday is about the plan instead.
+    static func namedProblem(in message: String) -> String? {
+        let words = message.lowercased().split { !$0.isLetter }.map(String.init)
+        if Weekday.allCases.contains(where: { words.contains("\($0)") }) { return nil }
+        return commonProblems.first { problem in
+            let wanted = problem.split(separator: " ").map(String.init)
+            guard words.count >= wanted.count else { return false }
+            return (0...(words.count - wanted.count)).contains { start in
+                zip(words[start...], wanted).allSatisfy(isSameWord)
+            }
+        }
+    }
+
+    // Equal, or for words of six letters and up, one letter missing, extra or wrong.
+    private static func isSameWord(_ typed: String, _ wanted: String) -> Bool {
+        if typed == wanted { return true }
+        guard wanted.count >= 6, abs(typed.count - wanted.count) <= 1 else { return false }
+        let a = Array(typed), b = Array(wanted)
+        let start = zip(a, b).prefix { $0 == $1 }.count
+        let end = zip(a.reversed(), b.reversed()).prefix { $0 == $1 }.count
+        return start + end >= max(a.count, b.count) - 1
+    }
+
+    private func kindFromLibrary(_ message: String) -> MessageKind {
+        ExerciseLibrary.shared.search(message, limit: 1).isEmpty ? .chat : .exerciseRequest
     }
 
     private func hasGoalWord(_ phrase: String) -> Bool {
@@ -110,7 +146,14 @@ struct ProblemLookup {
             Copy each muscle's name exactly as the text writes it. Use only what the text says. \
             Leave out any muscle the text does not describe that way.
             """)
-        return try? await session.respond(to: articleText, generating: MuscleReading.self).content
+        do {
+            return try await session.respond(to: articleText, generating: MuscleReading.self).content
+        } catch {
+            #if DEBUG
+            print("[lookup] muscle reader failed: \(error)")
+            #endif
+            return nil
+        }
     }
 
     // Step 3: link each article muscle to the library's own muscle labels.

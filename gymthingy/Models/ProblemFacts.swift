@@ -3,6 +3,13 @@ import Foundation
 struct ArticleMuscle: Codable {
     let name: String            // as the article writes it
     let libraryLabels: [String] // empty means the library has no matching muscle
+
+    // Some stretches name the muscle only in their title, for example "Exercise ball hip flexor stretch".
+    func matches(_ move: Exercise) -> Bool {
+        let lower = name.lowercased()
+        let singular = lower.hasSuffix("s") ? String(lower.dropLast()) : lower
+        return !Set(libraryLabels).isDisjoint(with: move.primaryMuscles) || move.name.lowercased().contains(singular)
+    }
 }
 
 struct ProblemFacts: Codable {

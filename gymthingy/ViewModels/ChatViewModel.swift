@@ -31,6 +31,7 @@ class ChatViewModel {
     private let problemLookup = ProblemLookup()
     // The moves in the last answer, saved to the plan if the user says yes.
     private var pendingMoves: [Exercise] = []
+    private var pendingProblem: String?
 
     init(container: ModelContainer) {
         self.container = container
@@ -62,8 +63,8 @@ class ChatViewModel {
             tools: [AddToPlanTool(container: container), ShowPlanTool(container: container)],
             instructions: """
             You are a gym coach in a workout app. Reply in one or two short, friendly sentences. \
-            Never write a workout plan and never list exercises. If the user asks for exercises, \
-            or asks you to add moves without naming the move and the day, say which one is missing. \
+            Never write a workout plan and never list exercises. Only when the user asks you to add a move \
+            and the move or the day is missing, say which one is missing. Otherwise never ask for a day. \
             When the user names a move and a day, call addToPlan and reply only "Done. Added <move> to <day>." \
             A message may start with the moves you suggested; use their exact names. \
             Do not use markdown headings.
@@ -173,28 +174,36 @@ class ChatViewModel {
         guard chat == chatNumber else { return }
         var message = ChatMessage(text: answer.text, isUser: false)
         pendingMoves = answer.moves
+        pendingProblem = answer.problem
         if !answer.moves.isEmpty {
-            message.suggestions = [Suggestion(title: "Yes, save it to my plan", saves: true), Suggestion(title: "Not now", saves: false)]
+            message.suggestions = [Suggestion(title: answer.problem == nil ? "Yes, save it to my plan" : "Yes, save it to Posture", saves: true), Suggestion(title: "Not now", saves: false)]
         }
         messages.append(message)
         isAnswering = false
     }
 
     private func savePendingMoves(on days: [Weekday], chat: Int) {
-        let result: (saved: [String], already: [String], noCategory: [String])
+        let result: PlanWriter.SaveResult
         do {
-            result = try PlanWriter(context: ModelContext(container)).save(pendingMoves, on: days)
+            result = try PlanWriter(context: ModelContext(container)).save(pendingMoves, for: pendingProblem, on: days)
         } catch {
             reply("Could not save: \(error.localizedDescription)", chat: chat)
             return
         }
         pendingMoves = []
         var lines: [String] = []
-        if !result.saved.isEmpty {
-            let saved = result.saved.joined(separator: ", ")
+        let dayNames = days.map(\.name).joined(separator: ", ")
+        if !result.training.isEmpty {
+            let names = result.training.joined(separator: ", ")
             lines.append(days.isEmpty
-                ? "Done. Saved \(saved) to your plan, not scheduled yet. Pick days in each tab."
-                : "Done. Added \(saved) to \(days.map(\.name).joined(separator: ", ")).")
+                ? "Done. Saved \(names) to Train, not scheduled yet. Pick days there."
+                : "Done. Added \(names) to Train on \(dayNames).")
+        }
+        if !result.posture.isEmpty, let routine = result.routine {
+            let when = routine.weekdays.isEmpty ? "Pick its days there." : "It's on \(routine.weekdays.map(\.name).joined(separator: ", "))."
+            lines.append("Done. Saved \(result.posture.joined(separator: ", ")) to your \(routine.name) routine in Posture. \(when)")
+        } else if !days.isEmpty, let routine = result.routine {
+            lines.append("Your \(routine.name) routine is now also on \(dayNames).")
         }
         if !result.already.isEmpty { lines.append("Already saved: \(result.already.joined(separator: ", "))") }
         if !result.noCategory.isEmpty { lines.append("Not saved (no category): \(result.noCategory.joined(separator: ", "))") }

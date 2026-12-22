@@ -3,6 +3,7 @@ import Foundation
 struct Answer {
     let text: String
     let moves: [Exercise] // the moves the text lists; empty means there is nothing to save
+    var problem: String? = nil // the body problem the moves are for; nil means training
 }
 
 // Exercise answers written by the app, so the AI never invents muscles or moves.
@@ -32,32 +33,35 @@ enum ChatAnswers {
         // "• " lines are list items; "## " lines are headings. ChatView styles them.
         var lines = ["Here's how I'd work on \(facts.problem)."]
         func block(_ intro: String, _ muscles: [ArticleMuscle], _ moves: [Exercise]) {
-            if muscles.isEmpty { return }
+            if moves.isEmpty { return }
             lines += ["", intro]
             var left = moves
             for muscle in muscles {
-                let mine = left.filter { !Set(muscle.libraryLabels).isDisjoint(with: $0.primaryMuscles) }
+                let mine = left.filter(muscle.matches)
                 left.removeAll { move in mine.contains { $0.id == move.id } }
                 if !mine.isEmpty { lines.append("• For your **\(muscle.name)**\(hint(muscle.libraryLabels.first ?? muscle.name)), try \(sentence(mine)).") }
             }
         }
-        block("First, the muscles to strengthen:", facts.strengthen, strengthen)
-        block("Then, the muscles to stretch:", facts.stretch, stretch)
+        // Same order as the Posture tab: loosen first, then strengthen.
+        let both = !stretch.isEmpty && !strengthen.isEmpty
+        block(both ? "First, the muscles to stretch:" : "The muscles to stretch:", facts.stretch, stretch)
+        block(both ? "Then, the muscles to strengthen:" : "The muscles to strengthen:", facts.strengthen, strengthen)
+        let using = ExerciseLibrary.shared.allowedEquipment(in: question)?.names
         if !found.musclesWithoutMoves.isEmpty {
-            lines += ["## Not in the library", found.musclesWithoutMoves.joined(separator: ", ")]
+            lines += [using == nil ? "## Not in the library" : "## No match for your equipment", found.musclesWithoutMoves.joined(separator: ", ")]
         }
 
-        if let using = ExerciseLibrary.shared.allowedEquipment(in: question)?.names {
+        if let using {
             lines[0] += " I kept to \(list(using))."
         }
-        let moves = strengthen + stretch
+        let moves = stretch + strengthen
         if moves.isEmpty {
             lines += ["", "The library has no moves for these muscles."]
         } else {
             lines += ["", planQuestion]
         }
         lines += ["", "Source: Wikipedia, \"\(facts.sourceTitle)\""]
-        return Answer(text: lines.joined(separator: "\n"), moves: moves)
+        return Answer(text: lines.joined(separator: "\n"), moves: moves, problem: facts.problem)
     }
 
     static func exercises(for question: String) -> Answer {

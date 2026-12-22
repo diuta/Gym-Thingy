@@ -1,6 +1,6 @@
 # gymthingy
 
-A workout planner for iPhone. Build a weekly plan of calisthenics, gym and posture moves, browse an exercise library, and chat with an on-device assistant that can add moves to your plan.
+A workout planner for iPhone. Plan muscle-building moves by weekday in Train, keep a routine for each posture problem in Posture, browse an exercise library, and chat with an on-device assistant that can add moves to your plan.
 
 ## Requirements
 - iOS 26, Xcode 27

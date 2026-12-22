@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct LibraryView: View {
-    let category: Category?
+    let choices: [Category] // categories offered in the filter
     let onPick: ((Exercise) -> Void)?
     let day: Binding<Weekday>? // picker sheet only: which day to add to
 
@@ -9,11 +9,11 @@ struct LibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showAbout = false
 
-    init(category: Category? = nil, onPick: ((Exercise) -> Void)? = nil, day: Binding<Weekday>? = nil) {
-        self.category = category
+    init(category: Category? = nil, choices: [Category] = Category.allCases, onPick: ((Exercise) -> Void)? = nil, day: Binding<Weekday>? = nil) {
+        self.choices = choices
         self.onPick = onPick
         self.day = day
-        _viewModel = State(initialValue: LibraryViewModel(category: category))
+        _viewModel = State(initialValue: LibraryViewModel(category: category, choices: choices))
     }
 
     var body: some View {
@@ -92,11 +92,9 @@ struct LibraryView: View {
 
     var filterMenu: some View {
         Menu {
-            if category == nil {
-                Picker("Category", selection: $viewModel.category) {
-                    Text("All categories").tag(Category?.none)
-                    ForEach(Category.allCases, id: \.self) { Text($0.title).tag(Category?.some($0)) }
-                }
+            Picker("Category", selection: $viewModel.category) {
+                Text("All categories").tag(Category?.none)
+                ForEach(choices, id: \.self) { Text($0.title).tag(Category?.some($0)) }
             }
             Picker("Body part", selection: $viewModel.bodyPart) {
                 Text("All body parts").tag(String?.none)

@@ -43,7 +43,7 @@ struct ExerciseLibrary {
     // Bodyweight moves are always allowed.
     func allowedEquipment(in text: String) -> (equipment: Set<String>, names: [String])? {
         let groups: [(name: String, pattern: String, equipment: [String])] = [
-            ("dumbbells", #"dumbb?ells?"#, ["dumbbell"]),
+            ("dumbbells", #"dumbb?ell?s?"#, ["dumbbell"]),
             ("barbell", #"barbells?"#, ["barbell", "ez barbell", "olympic barbell", "trap bar"]),
             ("kettlebell", #"kettle ?bells?"#, ["kettlebell"]),
             ("cables", #"cables?"#, ["cable"]),
@@ -82,7 +82,9 @@ struct ExerciseLibrary {
 
     // Moves for the muscles a problem involves: strengthening moves, stretches, and muscles the library has nothing for.
     func moves(for facts: ProblemFacts, leftoverWords: String, perMuscle: Int = 2, limit: Int = 12) -> ProblemMoves {
-        let (words, related) = searchWords(leftoverWords)
+        let (words, leftoverRelated) = searchWords(leftoverWords)
+        // Moves known to suit the problem rank first, for example "pelvic tilt" and "dead bug" for anterior pelvic tilt.
+        let related = leftoverRelated + SearchSynonyms.expand(facts.problem)
         let allowed = allowedEquipment(in: leftoverWords)?.equipment
         var withoutMoves: [String] = []
 
@@ -91,7 +93,7 @@ struct ExerciseLibrary {
             for muscle in muscles {
                 let candidates = exercises
                     .filter { allowed?.contains($0.equipment) ?? true }
-                    .filter { $0.isStretch == stretches && !Set(muscle.libraryLabels).isDisjoint(with: $0.primaryMuscles) }
+                    .filter { $0.isStretch == stretches && muscle.matches($0) }
                     .map { move -> (Exercise, Int) in
                         let isMainMuscle = muscle.libraryLabels.contains(move.primaryMuscles.first ?? "")
                         return (move, (isMainMuscle ? 3 : 1) + wordScore(move, words, related))

@@ -23,11 +23,12 @@ struct WikipediaLookup {
     }
 
     // The model can only read a little, and the muscles are often far down the article.
-    // So keep the intro and the paragraphs that say what a muscle does wrong or needs.
+    // A short article stays whole. From a long one keep the intro and the paragraphs that say what a muscle does wrong or needs.
     static func excerpt(_ text: String, limit: Int = 3500) -> String {
         func has(_ paragraph: Substring, _ pattern: String) -> Bool {
             paragraph.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
         }
+        if text.count <= limit { return text }
         let paragraphs = text.split(separator: "\n")
         let useful = paragraphs.dropFirst().filter {
             has($0, "muscle|trapezius|pectoral|flexor") && has($0, "weak|tight|short|lengthen|overactive|strengthen|stretch")

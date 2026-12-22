@@ -7,13 +7,12 @@ struct AddToPlanTool: Tool {
     let container: ModelContainer
 
     let name = "addToPlan"
-    let description = "Adds an exercise from the library to the plan. Category is calisthenics, gym or posture. Weekday is Monday to Sunday."
+    let description = "Adds an exercise from the library to the plan. Weekday is Monday to Sunday."
 
     @Generable
     struct Arguments {
         @Guide(description: "Exercise name from the library")
         var exerciseName: String
-        var category: Category
         var weekday: Weekday
     }
 
@@ -23,16 +22,24 @@ struct AddToPlanTool: Tool {
         }
 
         let context = ModelContext(container)
-        let wasAdded = PlanWriter(context: context).add(exercise, to: arguments.category, on: arguments.weekday)
-        if !wasAdded {
-            return "\(exercise.name) is already there."
+        let writer = PlanWriter(context: context)
+        let place: String
+        let wasAdded: Bool
+        if exercise.isStretch {
+            let routine = writer.routine(named: PostureRoutine.generalName)
+            wasAdded = writer.add(exercise, to: routine, on: [arguments.weekday])
+            place = "the \(routine.name) routine in Posture, which includes"
+        } else {
+            wasAdded = writer.add(exercise, to: exercise.trainingCategory ?? .gym, on: arguments.weekday)
+            place = "Train on"
         }
         do {
             try context.save()
         } catch {
             return "Could not save: \(error.localizedDescription)"
         }
-        return "Added \(exercise.name) to \(arguments.category.title) on \(arguments.weekday.name)."
+        if !wasAdded { return "\(exercise.name) is already there." }
+        return "Added \(exercise.name) to \(place) \(arguments.weekday.name)."
     }
 }
 

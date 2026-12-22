@@ -1,5 +1,4 @@
 import Foundation
-import FoundationModels
 
 struct Exercise: Decodable, Identifiable {
     let id: String
@@ -19,11 +18,14 @@ enum MoveType: String, SafeEnum {
     static var fallback: MoveType { .reps }
 }
 
-@Generable
+// What kind of move it is. Why it is done (training or posture) depends on where it is saved.
 enum Category: String, CaseIterable {
-    case calisthenics, gym, posture
+    case calisthenics, gym
+    case stretch = "posture" // the name exercises.json uses
 
-    var title: String { rawValue.capitalized }
+    static let training: [Category] = [.gym, .calisthenics]
+
+    var title: String { self == .stretch ? "Stretch & mobility" : rawValue.capitalized }
 }
 
 // Enums decode unknown JSON values as their fallback, so one new value never breaks the whole file.
@@ -41,6 +43,11 @@ extension SafeEnum {
 extension Exercise {
     var isStretch: Bool {
         categories.contains("posture") || name.lowercased().range(of: #"\b(stretch|pose|mobility)\b"#, options: .regularExpression) != nil
+    }
+
+    // nil for stretches and Library-only moves such as cardio machines.
+    var trainingCategory: Category? {
+        Category.training.first(where: isIn)
     }
 
     func isIn(_ chosenCategory: Category) -> Bool {

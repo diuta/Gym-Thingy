@@ -9,4 +9,9 @@ enum Weekday: Int, CaseIterable {
     var name: String {
         Calendar.current.weekdaySymbols[rawValue % 7]
     }
+
+    // One letter, for the day buttons.
+    var letter: String {
+        Calendar.current.veryShortStandaloneWeekdaySymbols[rawValue % 7]
+    }
 }

@@ -7,7 +7,10 @@ struct ExerciseDetailView: View {
     @State private var moveLevel: MoveLevel?
     @ScaledMetric private var imageHeight = 160.0
 
-    init(exercise: Exercise) {
+    private let postureMove: PostureMove? // set when opened from a posture routine
+
+    init(exercise: Exercise, postureMove: PostureMove? = nil) {
+        self.postureMove = postureMove
         _viewModel = State(initialValue: ExerciseDetailViewModel(exercise: exercise))
     }
 
@@ -32,8 +35,10 @@ struct ExerciseDetailView: View {
                 LabeledContent("Equipment", value: viewModel.exercise.equipment.prettyName)
             }
 
-            if let moveLevel {
-                levelSection(moveLevel)
+            if let postureMove {
+                levelSection(postureMove, title: "Level in this routine")
+            } else if let moveLevel {
+                levelSection(moveLevel, title: "Training level")
             }
 
             Section("Steps") {
@@ -45,20 +50,22 @@ struct ExerciseDetailView: View {
         .navigationTitle(viewModel.exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            moveLevel = PlanWriter(context: context).level(for: viewModel.exercise)
+            if postureMove == nil { moveLevel = PlanWriter(context: context).level(for: viewModel.exercise) }
         }
     }
 
-    // Every change also updates the plan entries for this move.
-    private func binding<Value>(_ moveLevel: MoveLevel, _ path: ReferenceWritableKeyPath<MoveLevel, Value>) -> Binding<Value> {
-        Binding(get: { moveLevel[keyPath: path] }, set: {
-            moveLevel[keyPath: path] = $0
-            PlanWriter(context: context).apply(moveLevel, to: viewModel.exercise)
+    // A training level change also updates the plan entries for this move.
+    private func binding<Item: Leveled, Value>(_ item: Item, _ path: ReferenceWritableKeyPath<Item, Value>) -> Binding<Value> {
+        Binding(get: { item[keyPath: path] }, set: {
+            item[keyPath: path] = $0
+            if let training = item as? MoveLevel {
+                PlanWriter(context: context).apply(training, to: viewModel.exercise)
+            }
         })
     }
 
-    func levelSection(_ moveLevel: MoveLevel) -> some View {
-        Section("Level") {
+    func levelSection<Item: Leveled>(_ moveLevel: Item, title: String) -> some View {
+        Section(title) {
             Stepper("Level \(moveLevel.level)", value: binding(moveLevel, \.level), in: Ladder.levels)
             Text("Target: \(moveLevel.target(for: viewModel.exercise).text)")
                 .foregroundStyle(.secondary)

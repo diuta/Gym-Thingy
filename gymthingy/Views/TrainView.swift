@@ -1,22 +1,28 @@
 import SwiftUI
 import SwiftData
 
-struct CategoryView: View {
+// The muscle-building plan, by weekday.
+struct TrainView: View {
     @Environment(\.modelContext) private var context
     @Query private var entries: [PlanEntry]
-    @State private var viewModel: CategoryViewModel
+    @State private var viewModel = TrainViewModel()
     @State private var showingAddSheet = false
     @State private var chosenDay = Weekday.monday
     @State private var entryToSchedule: PlanEntry?
     @State private var showingDuplicate = false
 
-    init(category: Category) {
-        _viewModel = State(initialValue: CategoryViewModel(category: category))
-    }
-
     var body: some View {
         NavigationStack {
             List {
+                if !entries.isEmpty {
+                    Picker("Show", selection: $viewModel.filter) {
+                        Text("All").tag(Category?.none)
+                        ForEach(Category.training, id: \.self) { Text($0.title).tag(Category?.some($0)) }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
                 let waiting = viewModel.unscheduled(from: entries)
                 if !waiting.isEmpty {
                     Section("Not scheduled") {
@@ -48,9 +54,10 @@ struct CategoryView: View {
                 if viewModel.groups(from: entries).isEmpty && viewModel.unscheduled(from: entries).isEmpty {
                     ContentUnavailableView("No moves yet", systemImage: "plus.circle",
                                            description: Text("Tap + to add a move."))
+                        .allowsHitTesting(false) // the filter underneath stays tappable
                 }
             }
-            .navigationTitle(viewModel.category.title)
+            .navigationTitle("Train")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingAddSheet = true } label: { Label("Add move", systemImage: "plus") }
@@ -78,20 +85,12 @@ struct CategoryView: View {
     }
 
     func row(_ entry: PlanEntry) -> some View {
-        HStack(spacing: 12) {
-            ExerciseThumbnail(exerciseID: entry.exerciseID)
-            VStack(alignment: .leading) {
-                Text(viewModel.title(for: entry))
-                Text(entry.target.text)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
+        MoveRow(exerciseID: entry.exerciseID, name: viewModel.title(for: entry), detail: entry.target.text)
     }
 
     var addSheet: some View {
-        LibraryView(category: viewModel.category, onPick: { exercise in
-            if PlanWriter(context: context).add(exercise, to: viewModel.category, on: chosenDay) {
+        LibraryView(category: viewModel.filter, choices: Category.training, onPick: { exercise in
+            if PlanWriter(context: context).add(exercise, to: exercise.trainingCategory ?? .gym, on: chosenDay) {
                 showingAddSheet = false
             } else {
                 showingDuplicate = true

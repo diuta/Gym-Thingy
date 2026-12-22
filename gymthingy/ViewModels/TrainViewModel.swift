@@ -5,15 +5,15 @@ struct DayGroup {
     let entries: [PlanEntry]
 }
 
-@Observable class CategoryViewModel {
-    let category: Category
+@Observable class TrainViewModel {
+    var filter: Category? // nil shows gym and calisthenics together
 
-    init(category: Category) {
-        self.category = category
+    private func shown(_ entry: PlanEntry) -> Bool {
+        filter == nil || entry.category == filter
     }
 
     func groups(from entries: [PlanEntry]) -> [DayGroup] {
-        let mine = entries.filter { $0.category == category }
+        let mine = entries.filter(shown)
         return Weekday.allCases.compactMap { day in
             let todays = mine.filter { $0.weekday == day.rawValue }.sorted { $0.sortIndex < $1.sortIndex }
             return todays.isEmpty ? nil : DayGroup(day: day, entries: todays)
@@ -22,7 +22,7 @@ struct DayGroup {
 
     // Saved moves that have no day yet.
     func unscheduled(from entries: [PlanEntry]) -> [PlanEntry] {
-        entries.filter { $0.category == category && $0.weekday == 0 }.sorted { $0.sortIndex < $1.sortIndex }
+        entries.filter { shown($0) && $0.weekday == 0 }.sorted { $0.sortIndex < $1.sortIndex }
     }
 
     func title(for entry: PlanEntry) -> String {

@@ -29,6 +29,24 @@ private struct ChatScreen: View {
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
+    // Headings, list items and the source line get Apple text styles, so they scale with Dynamic Type.
+    @ViewBuilder
+    private func coachText(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                if line.hasPrefix("## ") {
+                    Text(line.dropFirst(3)).font(.headline).padding(.top, 6)
+                } else if line.hasPrefix("Source: ") {
+                    Text(line).font(.caption).foregroundStyle(.secondary)
+                } else if line.isEmpty {
+                    Spacer().frame(height: 4)
+                } else {
+                    Text(Self.formatted(line)).font(.body)
+                }
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             if let message = viewModel.availabilityMessage {
@@ -84,9 +102,20 @@ private struct ChatScreen: View {
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .padding(.leading, 48)
                         } else {
-                            Text(Self.formatted(message.text))
-                                .foregroundStyle(.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 8) {
+                                coachText(message.text)
+                                if !message.suggestions.isEmpty {
+                                    HStack {
+                                        ForEach(message.suggestions) { suggestion in
+                                            Button(suggestion.title) { Task { await viewModel.tap(suggestion) } }
+                                                .buttonStyle(.bordered)
+                                                .buttonBorderShape(.capsule)
+                                                .disabled(viewModel.isAnswering)
+                                        }
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     if viewModel.isAnswering, viewModel.messages.last?.isUser == true {

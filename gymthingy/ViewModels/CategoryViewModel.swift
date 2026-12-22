@@ -20,6 +20,11 @@ struct DayGroup {
         }
     }
 
+    // Saved moves that have no day yet.
+    func unscheduled(from entries: [PlanEntry]) -> [PlanEntry] {
+        entries.filter { $0.category == category && $0.weekday == 0 }.sorted { $0.sortIndex < $1.sortIndex }
+    }
+
     func title(for entry: PlanEntry) -> String {
         ExerciseLibrary.shared.find(id: entry.exerciseID)?.name ?? "Exercise no longer available"
     }

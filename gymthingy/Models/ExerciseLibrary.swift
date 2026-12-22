@@ -36,8 +36,27 @@ struct ExerciseLibrary {
     private static let ignoredWords: Set<String> = [
         "the", "and", "that", "with", "have", "having", "what", "are", "best", "exercise", "exercises",
         "library", "help", "fix", "how", "can", "you", "for", "from", "this", "major", "some", "need", "want",
-        "add", "them", "those", "plan", "please", "yes", "okay", "thanks", "hello", "test", "day",
+        "add", "them", "only", "build", "bigger", "stronger", "make", "dumbbells", "dumbells", "barbell", "kettlebell", "those", "plan", "please", "yes", "okay", "thanks", "hello", "test", "day",
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+    // Equipment the user says they have, for example "i only have dumbbells". nil means they named none.
+    // Bodyweight moves are always allowed.
+    func allowedEquipment(in text: String) -> (equipment: Set<String>, names: [String])? {
+        let groups: [(name: String, words: [String], equipment: [String])] = [
+            ("dumbbells", ["dumb"], ["dumbbell"]),
+            ("barbell", ["barbell"], ["barbell", "ez barbell", "olympic barbell", "trap bar"]),
+            ("kettlebell", ["kettlebell"], ["kettlebell"]),
+            ("cables", ["cable"], ["cable"]),
+            ("bands", ["band"], ["band", "resistance band"]),
+            ("machines", ["machine"], ["leverage machine", "smith machine", "sled machine"]),
+            ("a stability ball", ["stability"], ["stability ball"]),
+            ("a medicine ball", ["medicine"], ["medicine ball"])]
+        let typed = text.lowercased().split { !$0.isLetter }.map(String.init)
+        let found = groups.filter { group in typed.contains { word in group.words.contains { word.hasPrefix($0) } } }
+        let bodyweightOnly = text.lowercased().contains("no equipment") || typed.contains("bodyweight")
+        if found.isEmpty && !bodyweightOnly { return nil }
+        return (Set(found.flatMap(\.equipment) + ["body weight"]), found.map(\.name) + ["bodyweight"])
+    }
 
     // The words typed by the user, and the synonyms found for them.
     private func searchWords(_ text: String) -> (words: [String], related: [String]) {
@@ -56,19 +75,22 @@ struct ExerciseLibrary {
     // Ranks moves by how well name, body part, equipment and muscles match the words in the text.
     func search(_ text: String, limit: Int = 10) -> [Exercise] {
         let (words, related) = searchWords(text)
-        let scored = exercises.map { ($0, wordScore($0, words, related)) }.filter { $0.1 > 0 }
+        let allowed = allowedEquipment(in: text)?.equipment
+        let scored = exercises.filter { allowed?.contains($0.equipment) ?? true }.map { ($0, wordScore($0, words, related)) }.filter { $0.1 > 0 }
         return scored.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 
     // Moves for the muscles a problem involves: strengthening moves, stretches, and muscles the library has nothing for.
-    func moves(for facts: ProblemFacts, leftoverWords: String, perMuscle: Int = 3, limit: Int = 12) -> ProblemMoves {
+    func moves(for facts: ProblemFacts, leftoverWords: String, perMuscle: Int = 2, limit: Int = 12) -> ProblemMoves {
         let (words, related) = searchWords(leftoverWords)
+        let allowed = allowedEquipment(in: leftoverWords)?.equipment
         var withoutMoves: [String] = []
 
         func pick(_ muscles: [ArticleMuscle], stretches: Bool, role: String) -> [Exercise] {
-            var chosen: [Exercise] = []
+            var perMuscleMoves: [[Exercise]] = []
             for muscle in muscles {
                 let candidates = exercises
+                    .filter { allowed?.contains($0.equipment) ?? true }
                     .filter { $0.isStretch == stretches && !Set(muscle.libraryLabels).isDisjoint(with: $0.primaryMuscles) }
                     .map { move -> (Exercise, Int) in
                         let isMainMuscle = muscle.libraryLabels.contains(move.primaryMuscles.first ?? "")
@@ -77,7 +99,14 @@ struct ExerciseLibrary {
                     .sorted { $0.1 > $1.1 }
                     .prefix(perMuscle)
                 if candidates.isEmpty { withoutMoves.append("\(muscle.name) (\(role))") }
-                for (move, _) in candidates where !chosen.contains(where: { $0.id == move.id }) { chosen.append(move) }
+                perMuscleMoves.append(candidates.map(\.0))
+            }
+            // Take one move from each muscle in turn, so the cut never drops a whole muscle.
+            var chosen: [Exercise] = []
+            for round in 0..<perMuscle {
+                for list in perMuscleMoves where round < list.count && !chosen.contains(where: { $0.id == list[round].id }) {
+                    chosen.append(list[round])
+                }
             }
             return Array(chosen.prefix(limit))
         }

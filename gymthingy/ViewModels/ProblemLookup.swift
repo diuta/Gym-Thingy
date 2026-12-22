@@ -2,14 +2,18 @@ import Foundation
 import FoundationModels
 
 enum LookupResult {
-    case notAProblem
     case facts(ProblemFacts)
     case noData(problem: String)
     case offline
 }
 
-@Generable struct ProblemMention {
-    @Guide(description: "The body problem, empty if the message names none")
+@Generable enum MessageKind {
+    case problem, exerciseRequest, planAction, chat
+}
+
+@Generable struct MessageIntent {
+    var kind: MessageKind
+    @Guide(description: "The body problem exactly as written, empty unless kind is problem")
     var problem: String
 }
 
@@ -24,14 +28,13 @@ enum LookupResult {
 
 // Finds the muscles behind a body problem from Wikipedia. The AI only reads text; it never supplies anatomy itself.
 struct ProblemLookup {
-    func lookup(for message: String, onSearching: () -> Void = {}) async -> LookupResult {
-        guard let problem = await readProblem(message) else { return .notAProblem }
+    func facts(for problem: String, onSearching: () -> Void = {}) async -> LookupResult {
         if let saved = ProblemCache.facts(for: problem) { return .facts(saved) }
 
         onSearching()
         let article: WikipediaArticle?
         do { article = try await WikipediaLookup().article(for: problem) } catch { return .offline }
-        guard let article, let reading = await readMuscles(article.text) else { return .noData(problem: problem) }
+        guard let article, let reading = await readMuscles(article.text, problem: problem) else { return .noData(problem: problem) }
 
         // A muscle counts only if its exact words are in the article.
         let text = article.text.lowercased()
@@ -39,8 +42,9 @@ struct ProblemLookup {
             var seen = Set<String>()
             return names.filter { text.contains($0.lowercased()) && seen.insert($0.lowercased()).inserted }
         }
-        let strengthen = inArticle(reading.strengthen)
-        let stretch = inArticle(reading.stretch).filter { name in !strengthen.contains { $0.lowercased() == name.lowercased() } }
+        // A muscle named in both lists is the tight one: stretching is the more specific statement.
+        let stretch = inArticle(reading.stretch)
+        let strengthen = inArticle(reading.strengthen).filter { name in !stretch.contains { $0.lowercased() == name.lowercased() } }
         if strengthen.isEmpty && stretch.isEmpty { return .noData(problem: problem) }
 
         let facts = ProblemFacts(
@@ -53,25 +57,44 @@ struct ProblemLookup {
         return .facts(facts)
     }
 
-    // Step 1: does the message describe a body problem? Returns its short name, or nil.
-    private func readProblem(_ message: String) async -> String? {
+    // Sorts the message: a body problem (with its phrase), a request for exercises, a plan action, or plain chat.
+    func readIntent(_ message: String) async -> (kind: MessageKind, problem: String?) {
         let session = LanguageModelSession(instructions: """
-            Copy the body problem, pain, posture issue or imbalance named in the message as a short phrase of 2 to 4 words, \
-            exactly as the user wrote it. Examples of problems: "anterior pelvic tilt", "rounded shoulders", "forward head", "tight hips". \
-            Leave it empty for goals ("bigger shoulders", "how to create abs", "lose belly fat"), body parts, muscles, equipment, \
-            exercise names, requests to change the plan ("add plank to Monday") and chit-chat.
+            Sort the user's message. problem = they describe a body problem, pain, posture issue or imbalance; copy it as a short phrase \
+            of 2 to 4 words exactly as they wrote it, keeping qualifiers such as anterior, posterior, left or right. exerciseRequest = they ask for exercises, a muscle, a body part or a goal, including wanting something bigger, stronger or leaner or saying what equipment they have \
+            (for example bigger shoulders, how to create abs, chest exercises). planAction = they ask to save or add the suggested moves to the plan. \
+            chat = everything else, including greetings, thanks and "test".
             """)
         do {
-            let phrase = try await session.respond(to: message, generating: ProblemMention.self).content.problem
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if phrase.isEmpty || isLibraryTerm(phrase) { return nil }
-            return phrase
+            let intent = try await session.respond(to: message, generating: MessageIntent.self).content
+            guard intent.kind == .problem else { return (intent.kind, nil) }
+            let phrase = intent.problem.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The small model sometimes returns an example from its instructions; the phrase must really be in the message.
+            if phrase.isEmpty || !message.lowercased().contains(phrase.lowercased()) {
+                return (ExerciseLibrary.shared.search(message, limit: 1).isEmpty ? .chat : .exerciseRequest, nil)
+            }
+            // "shoulders", "abs" or "push-up" is a goal or an exercise, not a problem. So is "bigger arms": a body part and no trouble word.
+            return isLibraryTerm(phrase) || (mentionsBodyPart(phrase) && !hasTroubleWord(phrase)) ? (.exerciseRequest, nil) : (.problem, phrase)
         } catch {
             #if DEBUG
-            print("[lookup] problem reader failed: \(error)")
+            print("[lookup] intent reader failed: \(error)")
             #endif
-            return nil
+            return (.chat, nil)
         }
+    }
+
+    private func mentionsBodyPart(_ phrase: String) -> Bool {
+        let parts = Set(ExerciseLibrary.shared.exercises.flatMap { [$0.bodyPart] + $0.primaryMuscles }.map { $0.lowercased() })
+        return phrase.lowercased().split { !$0.isLetter }.contains { word in
+            parts.contains(String(word)) || parts.contains(String(word.dropLast())) // "arms" ~ "arm", "abs"
+        }
+    }
+
+    private func hasTroubleWord(_ phrase: String) -> Bool {
+        let trouble = ["pain", "ache", "sore", "stiff", "tight", "weak", "tilt", "valgus", "injur", "strain", "sprain", "pinch",
+                       "rounded", "hunch", "forward", "flat", "imbalance", "posture", "scoliosis", "kyphosis", "lordosis", "syndrome", "hurt"]
+        let lower = phrase.lowercased()
+        return trouble.contains { lower.contains($0) }
     }
 
     // "shoulders", "abs" or "push-up" is a goal or an exercise, not a problem.
@@ -85,10 +108,12 @@ struct ProblemLookup {
     }
 
     // Step 2: copy muscles from the article, split by what the article says about them.
-    private func readMuscles(_ articleText: String) async -> MuscleReading? {
+    private func readMuscles(_ articleText: String, problem: String) async -> MuscleReading? {
         let session = LanguageModelSession(instructions: """
-            Read the text. strengthen = muscles the text says are weak, weakened, lengthened, or should be strengthened or trained. \
-            stretch = muscles the text says are tight, shortened, or should be stretched. \
+            The reader has this problem: \(problem). Use only the parts of the text about that exact problem, \
+            not about its opposite or other types. Read the text. strengthen = muscles the text says are weak, weakened, lengthened, or should be strengthened or trained. \
+            stretch = muscles the text says are tight, shortened, overactive, or should be stretched or released. \
+            A muscle the text calls tight or shortened goes only under stretch, never under strengthen. \
             Copy each muscle's name exactly as the text writes it. Use only what the text says. \
             Leave out any muscle the text does not describe that way.
             """)

@@ -4,11 +4,11 @@ import Observation
 import Speech
 
 enum SpeechState {
-    case idle, preparing, listening, denied, unsupported
+    case idle, preparing, listening, denied, unsupported, failed
 }
 
 // Turns the microphone into text on the device.
-@Observable
+@MainActor @Observable
 class SpeechInputViewModel {
     var state: SpeechState = .idle
     var transcript = ""
@@ -64,7 +64,7 @@ class SpeechInputViewModel {
             if state != .preparing { return }
             try await startListening(with: transcriber)
         } catch {
-            if state == .preparing { state = .idle }
+            if state == .preparing { state = .failed }
         }
     }
 
@@ -98,7 +98,7 @@ class SpeechInputViewModel {
                 try? await oldAnalyzer?.finalizeAndFinishThroughEndOfInput()
                 await oldResults?.value
                 if oldResults?.isCancelled == false {
-                    DispatchQueue.main.async { self.isFinishing = false }
+                    self.isFinishing = false
                 }
             }
         }
@@ -130,26 +130,7 @@ class SpeechInputViewModel {
             return
         }
 
-        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: micFormat) { buffer, _ in
-            guard let converter else {
-                continuation.yield(AnalyzerInput(buffer: buffer))
-                return
-            }
-            let ratio = analyzerFormat.sampleRate / micFormat.sampleRate
-            let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
-            guard let converted = AVAudioPCMBuffer(pcmFormat: analyzerFormat, frameCapacity: capacity) else { return }
-            var handedOver = false
-            _ = converter.convert(to: converted, error: nil) { _, status in
-                if handedOver {
-                    status.pointee = .noDataNow
-                    return nil
-                }
-                handedOver = true
-                status.pointee = .haveData
-                return buffer
-            }
-            continuation.yield(AnalyzerInput(buffer: converted))
-        }
+        Self.installTap(on: engine, from: micFormat, to: analyzerFormat, converter: converter, into: continuation)
         engine.prepare()
         do {
             try engine.start()
@@ -173,7 +154,7 @@ class SpeechInputViewModel {
             .AVAudioEngineConfigurationChange
         ].map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.stop()
+                MainActor.assumeIsolated { self?.stop() }
             }
         }
 
@@ -188,13 +169,44 @@ class SpeechInputViewModel {
                     if result.isFinal {
                         finishedText += text
                         let done = finishedText
-                        DispatchQueue.main.async { if token == self.resultsToken { self.transcript = done } }
+                        if token == self.resultsToken { self.transcript = done }
                     } else {
                         let live = finishedText + text
-                        DispatchQueue.main.async { if token == self.resultsToken { self.transcript = live } }
+                        if token == self.resultsToken { self.transcript = live }
                     }
                 }
-            } catch {}
+            } catch {
+                // A cancelled or replaced run has an old token and is not an error.
+                if token == self.resultsToken {
+                    self.stop()
+                    self.state = .failed
+                }
+            }
+        }
+    }
+
+    // nonisolated: the tap runs on the audio thread, so its closure must not belong to the main actor.
+    private nonisolated static func installTap(on engine: AVAudioEngine, from micFormat: AVAudioFormat, to analyzerFormat: AVAudioFormat,
+                                               converter: AVAudioConverter?, into continuation: AsyncStream<AnalyzerInput>.Continuation) {
+        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: micFormat) { buffer, _ in
+            guard let converter else {
+                continuation.yield(AnalyzerInput(buffer: buffer))
+                return
+            }
+            let ratio = analyzerFormat.sampleRate / micFormat.sampleRate
+            let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
+            guard let converted = AVAudioPCMBuffer(pcmFormat: analyzerFormat, frameCapacity: capacity) else { return }
+            var handedOver = false
+            _ = converter.convert(to: converted, error: nil) { _, status in
+                if handedOver {
+                    status.pointee = .noDataNow
+                    return nil
+                }
+                handedOver = true
+                status.pointee = .haveData
+                return buffer
+            }
+            continuation.yield(AnalyzerInput(buffer: converted))
         }
     }
 }

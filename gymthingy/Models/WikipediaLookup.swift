@@ -16,10 +16,24 @@ struct WikipediaLookup {
             .first { !Set(Self.words($0)).isDisjoint(with: problemWords) }
         guard let title else { return nil }
 
-        let page = try await getJSON(["action": "query", "prop": "extracts", "explaintext": "1", "exchars": "3500", "titles": title, "format": "json"])
+        let page = try await getJSON(["action": "query", "prop": "extracts", "explaintext": "1", "titles": title, "format": "json"])
         let pages = (page["query"] as? [String: Any])?["pages"] as? [String: Any]
         let text = (pages?.values.first as? [String: Any])?["extract"] as? String ?? ""
-        return text.isEmpty ? nil : WikipediaArticle(title: title, text: text)
+        return text.isEmpty ? nil : WikipediaArticle(title: title, text: Self.excerpt(text))
+    }
+
+    // The model can only read a little, and the muscles are often far down the article.
+    // So keep the intro and the paragraphs that say what a muscle does wrong or needs.
+    static func excerpt(_ text: String, limit: Int = 3500) -> String {
+        func has(_ paragraph: Substring, _ pattern: String) -> Bool {
+            paragraph.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        let paragraphs = text.split(separator: "\n")
+        let useful = paragraphs.dropFirst().filter {
+            has($0, "muscle|trapezius|pectoral|flexor") && has($0, "weak|tight|short|lengthen|overactive|strengthen|stretch")
+        }
+        let chosen = useful.isEmpty ? paragraphs : Array(paragraphs.prefix(1)) + useful
+        return String(chosen.joined(separator: "\n").prefix(limit))
     }
 
     static func words(_ text: String) -> [String] {

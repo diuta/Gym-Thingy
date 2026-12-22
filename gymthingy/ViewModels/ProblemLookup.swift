@@ -47,13 +47,15 @@ struct ProblemLookup {
         let strengthen = inArticle(reading.strengthen).filter { name in !stretch.contains { $0.lowercased() == name.lowercased() } }
         if strengthen.isEmpty && stretch.isEmpty { return .noData(problem: problem) }
 
+        let linkedStrengthen = await link(strengthen), linkedStretch = await link(stretch)
         let facts = ProblemFacts(
             problem: problem, sourceTitle: article.title,
-            strengthen: await link(strengthen), stretch: await link(stretch))
+            strengthen: linkedStrengthen.muscles, stretch: linkedStretch.muscles)
         #if DEBUG
         print("[lookup] problem=\(problem) article=\(article.title) strengthen=\(facts.strengthen) stretch=\(facts.stretch)")
         #endif
-        ProblemCache.save(facts)
+        // A failed model call must be retried next time, not remembered.
+        if !linkedStrengthen.failed && !linkedStretch.failed { ProblemCache.save(facts) }
         return .facts(facts)
     }
 
@@ -73,8 +75,8 @@ struct ProblemLookup {
             if phrase.isEmpty || !message.lowercased().contains(phrase.lowercased()) {
                 return (ExerciseLibrary.shared.search(message, limit: 1).isEmpty ? .chat : .exerciseRequest, nil)
             }
-            // "shoulders", "abs" or "push-up" is a goal or an exercise, not a problem. So is "bigger arms": a body part and no trouble word.
-            return isLibraryTerm(phrase) || (mentionsBodyPart(phrase) && !hasTroubleWord(phrase)) ? (.exerciseRequest, nil) : (.problem, phrase)
+            // "shoulders", "abs" or "push-up" is a goal or an exercise, not a problem. So is "bigger arms".
+            return isLibraryTerm(phrase) || hasGoalWord(phrase) ? (.exerciseRequest, nil) : (.problem, phrase)
         } catch {
             #if DEBUG
             print("[lookup] intent reader failed: \(error)")
@@ -83,18 +85,9 @@ struct ProblemLookup {
         }
     }
 
-    private func mentionsBodyPart(_ phrase: String) -> Bool {
-        let parts = Set(ExerciseLibrary.shared.exercises.flatMap { [$0.bodyPart] + $0.primaryMuscles }.map { $0.lowercased() })
-        return phrase.lowercased().split { !$0.isLetter }.contains { word in
-            parts.contains(String(word)) || parts.contains(String(word.dropLast())) // "arms" ~ "arm", "abs"
-        }
-    }
-
-    private func hasTroubleWord(_ phrase: String) -> Bool {
-        let trouble = ["pain", "ache", "sore", "stiff", "tight", "weak", "tilt", "valgus", "injur", "strain", "sprain", "pinch",
-                       "rounded", "hunch", "forward", "flat", "imbalance", "posture", "scoliosis", "kyphosis", "lordosis", "syndrome", "hurt"]
-        let lower = phrase.lowercased()
-        return trouble.contains { lower.contains($0) }
+    private func hasGoalWord(_ phrase: String) -> Bool {
+        let goals: Set<Substring> = ["bigger", "stronger", "leaner", "grow", "build", "tone", "strength", "exercise", "exercises", "workout"]
+        return phrase.lowercased().split { !$0.isLetter }.contains { goals.contains($0) }
     }
 
     // "shoulders", "abs" or "push-up" is a goal or an exercise, not a problem.
@@ -121,15 +114,20 @@ struct ProblemLookup {
     }
 
     // Step 3: link each article muscle to the library's own muscle labels.
-    private func link(_ names: [String]) async -> [ArticleMuscle] {
+    private func link(_ names: [String]) async -> (muscles: [ArticleMuscle], failed: Bool) {
         let labels = Array(Set(ExerciseLibrary.shared.exercises.flatMap(\.primaryMuscles))).sorted()
         var linked: [ArticleMuscle] = []
+        var failed = false
         for name in names {
             var found = labels.filter { sameMuscle(name, $0) }
-            if found.isEmpty { found = await askModel(name, labels) }
+            if found.isEmpty {
+                let picked = await askModel(name, labels)
+                if picked == nil { failed = true }
+                found = picked ?? []
+            }
             linked.append(ArticleMuscle(name: name, libraryLabels: found))
         }
-        return linked
+        return (linked, failed)
     }
 
     // "gluteus" ~ "glutes": same number of words and the same first five letters in each word.
@@ -139,13 +137,13 @@ struct ProblemLookup {
     }
 
     // For specific names like "pectoralis minor": which library label's muscle group contains it?
-    private func askModel(_ muscle: String, _ labels: [String]) async -> [String] {
+    private func askModel(_ muscle: String, _ labels: [String]) async -> [String]? {
         let session = LanguageModelSession(instructions: """
             You match a muscle name to a list of muscle group labels. Answer with the labels whose muscle group contains the muscle, \
             taken only from the list. If the muscle is not clearly part of any label, answer with an empty list.
             """)
         let prompt = "Muscle: \(muscle)\nLabels: \(labels.joined(separator: ", "))"
-        let picked = (try? await session.respond(to: prompt, generating: LabelPick.self).content.labels) ?? []
-        return picked.filter { labels.contains($0) }
+        let picked = try? await session.respond(to: prompt, generating: LabelPick.self).content.labels
+        return picked?.filter { labels.contains($0) }
     }
 }

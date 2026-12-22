@@ -24,6 +24,7 @@ struct ChatInputBar: View {
         switch speechState {
         case .denied: "Microphone access is off. Turn it on in Settings."
         case .unsupported: "Voice isn't available for this language."
+        case .failed: "Voice input stopped working. Try again."
         default: nil
         }
     }

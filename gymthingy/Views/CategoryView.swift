@@ -8,6 +8,7 @@ struct CategoryView: View {
     @State private var showingAddSheet = false
     @State private var chosenDay = Weekday.monday
     @State private var entryToSchedule: PlanEntry?
+    @State private var showingDuplicate = false
 
     init(category: Category) {
         _viewModel = State(initialValue: CategoryViewModel(category: category))
@@ -70,7 +71,7 @@ struct CategoryView: View {
     @ViewBuilder
     func detail(for entry: PlanEntry) -> some View {
         if let exercise = ExerciseLibrary.shared.find(id: entry.exerciseID) {
-            ExerciseDetailView(exercise: exercise, entry: entry)
+            ExerciseDetailView(exercise: exercise)
         } else {
             Text("Exercise no longer available")
         }
@@ -90,8 +91,12 @@ struct CategoryView: View {
 
     var addSheet: some View {
         LibraryView(category: viewModel.category, onPick: { exercise in
-            PlanWriter(context: context).add(exercise, to: viewModel.category, on: chosenDay)
-            showingAddSheet = false
+            if PlanWriter(context: context).add(exercise, to: viewModel.category, on: chosenDay) {
+                showingAddSheet = false
+            } else {
+                showingDuplicate = true
+            }
         }, day: $chosenDay)
+        .alert("Already on \(chosenDay.name)", isPresented: $showingDuplicate) {}
     }
 }

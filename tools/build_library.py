@@ -35,7 +35,7 @@ def move_type(name, equipment, body_part):
     return "weighted" if equipment in WEIGHTED_EQUIPMENT else "reps"
 
 
-def categories(name, equipment, body_part, target, kind):
+def categories(name, equipment, body_part):
     if POSTURE_NAME.search(name) and equipment in POSTURE_EQUIPMENT:
         return ["posture"]
     if body_part == "neck" and equipment in POSTURE_EQUIPMENT:
@@ -53,9 +53,8 @@ raw = json.loads((dataset / "data" / "exercises.json").read_text())
 overrides = json.loads((repo / "tools" / "overrides.json").read_text())
 muscle_labels = json.loads((repo / "tools" / "muscle_labels.json").read_text())  # merges duplicate muscle labels
 
-# Start clean so no old RepDB file is bundled.
+# Start clean so no old file is bundled.
 (resources / "exercises.json").unlink(missing_ok=True)
-shutil.rmtree(resources / "images", ignore_errors=True)
 shutil.rmtree(resources / "media", ignore_errors=True)
 (resources / "media").mkdir(parents=True)
 
@@ -83,7 +82,7 @@ for item in raw:
         "bodyPart": body_part,
         "primaryMuscles": muscles,
         "moveType": kind,
-        "categories": categories(name, equipment, body_part, target, kind),
+        "categories": categories(name, equipment, body_part),
         "imageFile": Path(item["image"]).name,
         "animationFile": Path(item["gif_url"]).name,
     }

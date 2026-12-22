@@ -30,7 +30,7 @@ struct LibraryView: View {
                         Button { onPick(exercise) } label: { row(exercise) }
                             .buttonStyle(.plain)
                     } else {
-                        NavigationLink { ExerciseDetailView(exercise: exercise, entry: nil) } label: { row(exercise) }
+                        NavigationLink { ExerciseDetailView(exercise: exercise) } label: { row(exercise) }
                     }
                 }
             }

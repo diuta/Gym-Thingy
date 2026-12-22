@@ -9,6 +9,18 @@ struct Answer {
 enum ChatAnswers {
     static let planQuestion = "Do you want me to make a plan for it?"
 
+    // "add them to Monday" or "yes, save it" is about the suggested moves, so the app handles it.
+    // Returns the named days (empty means no day), or nil when the message says anything else.
+    static func daysToSave(_ message: String) -> [Weekday]? {
+        let words = Set(message.lowercased().split { !$0.isLetter }.map(String.init))
+        let days = Weekday.allCases.filter { words.contains("\($0)") }
+        let pointing: Set = ["save", "add", "yes", "sure", "them", "these", "those", "all", "it"]
+        let filler: Set = ["please", "ok", "to", "on", "for", "and", "my", "the", "plan", "of", "moves", "exercises"]
+        let rest = words.subtracting(days.map { "\($0)" })
+        guard !rest.isDisjoint(with: pointing), rest.isSubset(of: pointing.union(filler)) else { return nil }
+        return days
+    }
+
     static func problem(_ facts: ProblemFacts, question: String) -> Answer {
         let problemWords = WikipediaLookup.words(facts.problem)
         let leftover = question.lowercased().split { !$0.isLetter }.map(String.init)
@@ -50,7 +62,7 @@ enum ChatAnswers {
 
     static func exercises(for question: String) -> Answer {
         // Stretches don't build muscle, so they only show when asked for. "v. 2" copies of a move are skipped.
-        let wantsStretch = question.lowercased().contains("stretch")
+        let wantsStretch = question.lowercased().range(of: #"\b(stretch|mobility|flexib|sore|tight)"#, options: .regularExpression) != nil
         var names = Set<String>()
         let moves = Array(ExerciseLibrary.shared.search(question, limit: 30)
             .filter { wantsStretch || !$0.isStretch }

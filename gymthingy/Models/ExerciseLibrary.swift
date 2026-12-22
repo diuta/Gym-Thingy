@@ -42,18 +42,18 @@ struct ExerciseLibrary {
     // Equipment the user says they have, for example "i only have dumbbells". nil means they named none.
     // Bodyweight moves are always allowed.
     func allowedEquipment(in text: String) -> (equipment: Set<String>, names: [String])? {
-        let groups: [(name: String, words: [String], equipment: [String])] = [
-            ("dumbbells", ["dumb"], ["dumbbell"]),
-            ("barbell", ["barbell"], ["barbell", "ez barbell", "olympic barbell", "trap bar"]),
-            ("kettlebell", ["kettlebell"], ["kettlebell"]),
-            ("cables", ["cable"], ["cable"]),
-            ("bands", ["band"], ["band", "resistance band"]),
-            ("machines", ["machine"], ["leverage machine", "smith machine", "sled machine"]),
-            ("a stability ball", ["stability"], ["stability ball"]),
-            ("a medicine ball", ["medicine"], ["medicine ball"])]
-        let typed = text.lowercased().split { !$0.isLetter }.map(String.init)
-        let found = groups.filter { group in typed.contains { word in group.words.contains { word.hasPrefix($0) } } }
-        let bodyweightOnly = text.lowercased().contains("no equipment") || typed.contains("bodyweight")
+        let groups: [(name: String, pattern: String, equipment: [String])] = [
+            ("dumbbells", #"dumbb?ells?"#, ["dumbbell"]),
+            ("barbell", #"barbells?"#, ["barbell", "ez barbell", "olympic barbell", "trap bar"]),
+            ("kettlebell", #"kettle ?bells?"#, ["kettlebell"]),
+            ("cables", #"cables?"#, ["cable"]),
+            ("bands", #"(?<!\bit )bands?"#, ["band", "resistance band"]), // not the "IT band"
+            ("machines", #"machines?"#, ["leverage machine", "smith machine", "sled machine"]),
+            ("a stability ball", #"(stability|swiss|exercise) balls?"#, ["stability ball"]),
+            ("a medicine ball", #"med(icine)? balls?"#, ["medicine ball"])]
+        let lower = text.lowercased()
+        let found = groups.filter { lower.range(of: "\\b" + $0.pattern + "\\b", options: .regularExpression) != nil }
+        let bodyweightOnly = lower.contains("no equipment") || lower.contains("bodyweight")
         if found.isEmpty && !bodyweightOnly { return nil }
         return (Set(found.flatMap(\.equipment) + ["body weight"]), found.map(\.name) + ["bodyweight"])
     }

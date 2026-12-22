@@ -10,7 +10,7 @@ struct PlanWriter {
         if let found = try? context.fetch(descriptor).first {
             return found
         }
-        let created = MoveLevel(exerciseID: id, level: Ladder.startLevel)
+        let created = MoveLevel(exerciseID: id, level: Ladder.startLevel, baseWeight: Ladder.baseWeight(for: exercise.equipment))
         context.insert(created)
         return created
     }
@@ -29,7 +29,7 @@ struct PlanWriter {
 
         let target = level(for: exercise).target(for: exercise)
         let entry = PlanEntry(category: category, weekday: dayNumber, exerciseID: id,
-                              target: target, sortIndex: entriesToday.count)
+                              target: target, sortIndex: nextIndex(after: entriesToday))
         context.insert(entry)
         return true
     }
@@ -43,21 +43,35 @@ struct PlanWriter {
             return
         }
         entry.weekday = dayNumber
-        entry.sortIndex = sameDay.filter { $0.categoryRaw == entry.categoryRaw }.count
+        entry.sortIndex = nextIndex(after: sameDay)
     }
 
-    // Saves moves with no day yet, each in its own category. Returns move names by outcome.
-    func saveUnscheduled(_ moves: [Exercise]) -> (saved: [String], already: [String], noCategory: [String]) {
+    // Saves moves in their own category, on each day given, or with no day yet. Returns move names by outcome.
+    func save(_ moves: [Exercise], on days: [Weekday]) throws -> (saved: [String], already: [String], noCategory: [String]) {
         var saved: [String] = [], already: [String] = [], noCategory: [String] = []
         for move in moves {
             guard let category = move.categories.first.flatMap({ Category(rawValue: $0) }) else {
                 noCategory.append(move.name)
                 continue
             }
-            if add(move, to: category, on: nil) { saved.append(move.name) } else { already.append(move.name) }
+            let targets: [Weekday?] = days.isEmpty ? [nil] : days
+            let added = targets.map { add(move, to: category, on: $0) }
+            if added.contains(true) { saved.append(move.name) } else { already.append(move.name) }
         }
-        try? context.save()
+        try context.save()
         return (saved, already, noCategory)
+    }
+
+    // Puts a move's current level and weights on every plan entry for it.
+    func apply(_ level: MoveLevel, to exercise: Exercise) {
+        let id = exercise.id
+        let entries = (try? context.fetch(FetchDescriptor<PlanEntry>(predicate: #Predicate { $0.exerciseID == id }))) ?? []
+        for entry in entries { entry.apply(level.target(for: exercise)) }
+    }
+
+    // Highest number plus one, so a delete never leads to two moves with the same number.
+    private func nextIndex(after entries: [PlanEntry]) -> Int {
+        (entries.map(\.sortIndex).max() ?? -1) + 1
     }
 
     // Removes saved moves whose exercise is no longer in the library (for example after a dataset swap).

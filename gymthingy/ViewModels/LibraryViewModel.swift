@@ -12,9 +12,11 @@ import Foundation
     let bodyParts = Array(Set(ExerciseLibrary.shared.exercises.map(\.bodyPart))).sorted()
 
     var results: [Exercise] {
-        let text = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        // "pull up" finds "pull-up"
+        func plain(_ text: String) -> String { text.lowercased().replacingOccurrences(of: "-", with: " ") }
+        let text = plain(searchText.trimmingCharacters(in: .whitespaces))
         return ExerciseLibrary.shared.exercises.filter { exercise in
-            if !text.isEmpty && !exercise.name.lowercased().contains(text) { return false }
+            if !text.isEmpty && !plain(exercise.name).contains(text) { return false }
             if let category, !exercise.isIn(category) { return false }
             if let bodyPart, exercise.bodyPart != bodyPart { return false }
             return true

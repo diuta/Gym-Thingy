@@ -17,7 +17,7 @@ struct ChatMessage: Identifiable {
     var suggestions: [Suggestion] = []
 }
 
-@Observable
+@MainActor @Observable
 class ChatViewModel {
     var messages: [ChatMessage] = []
     var isAnswering = false
@@ -65,6 +65,7 @@ class ChatViewModel {
             Never write a workout plan and never list exercises. If the user asks for exercises, \
             or asks you to add moves without naming the move and the day, say which one is missing. \
             When the user names a move and a day, call addToPlan and reply only "Done. Added <move> to <day>." \
+            A message may start with the moves you suggested; use their exact names. \
             Do not use markdown headings.
             """
         )
@@ -88,15 +89,20 @@ class ChatViewModel {
         isAnswering = true
         let myChat = chatNumber
 
+        if !pendingMoves.isEmpty, let days = ChatAnswers.daysToSave(trimmed) {
+            savePendingMoves(on: days, chat: myChat)
+            return
+        }
+
         let intent = await problemLookup.readIntent(trimmed)
         if myChat != chatNumber { return }
 
         switch intent.kind {
         case .problem:
             let result = await problemLookup.facts(for: intent.problem ?? trimmed) {
-                DispatchQueue.main.async { self.statusText = "Searching articles on Wikipedia…" }
+                statusText = "Searching articles on Wikipedia…"
             }
-            DispatchQueue.main.async { self.statusText = nil }
+            statusText = nil
             switch result {
             case .facts(let facts):
                 show(ChatAnswers.problem(facts, question: trimmed), chat: myChat)
@@ -109,16 +115,17 @@ class ChatViewModel {
         case .exerciseRequest:
             show(ChatAnswers.exercises(for: trimmed), chat: myChat)
             return
-        case .planAction where !pendingMoves.isEmpty:
-            savePendingMoves(chat: myChat)
-            return
         default:
-            break // chat, or a plan action with nothing suggested: the model answers (and can add a named move)
+            break // chat or a plan action: the model answers (and can add a named move)
         }
+
+        // The model never saw the app's own answers, so tell it what "the first one" can mean.
+        let names = pendingMoves.enumerated().map { "\($0.offset + 1). \($0.element.name)" }.joined(separator: ", ")
+        let prompt = names.isEmpty ? trimmed : "Suggested moves: \(names).\nUser: \(trimmed)"
 
         do {
             var coachId: UUID?
-            for try await snapshot in session.streamResponse(to: trimmed) {
+            for try await snapshot in session.streamResponse(to: prompt) {
                 if myChat != chatNumber { return }
                 if let id = coachId {
                     if let index = messages.firstIndex(where: { $0.id == id }) {
@@ -150,7 +157,7 @@ class ChatViewModel {
         clearSuggestions()
         messages.append(ChatMessage(text: suggestion.title, isUser: true))
         if suggestion.saves {
-            savePendingMoves(chat: chatNumber)
+            savePendingMoves(on: [], chat: chatNumber)
         } else {
             pendingMoves = []
             reply("Okay.", chat: chatNumber)
@@ -173,12 +180,21 @@ class ChatViewModel {
         isAnswering = false
     }
 
-    private func savePendingMoves(chat: Int) {
-        let result = PlanWriter(context: ModelContext(container)).saveUnscheduled(pendingMoves)
+    private func savePendingMoves(on days: [Weekday], chat: Int) {
+        let result: (saved: [String], already: [String], noCategory: [String])
+        do {
+            result = try PlanWriter(context: ModelContext(container)).save(pendingMoves, on: days)
+        } catch {
+            reply("Could not save: \(error.localizedDescription)", chat: chat)
+            return
+        }
         pendingMoves = []
         var lines: [String] = []
         if !result.saved.isEmpty {
-            lines.append("Done. Saved \(result.saved.joined(separator: ", ")) to your plan, not scheduled yet. Pick days in each tab.")
+            let saved = result.saved.joined(separator: ", ")
+            lines.append(days.isEmpty
+                ? "Done. Saved \(saved) to your plan, not scheduled yet. Pick days in each tab."
+                : "Done. Added \(saved) to \(days.map(\.name).joined(separator: ", ")).")
         }
         if !result.already.isEmpty { lines.append("Already saved: \(result.already.joined(separator: ", "))") }
         if !result.noCategory.isEmpty { lines.append("Not saved (no category): \(result.noCategory.joined(separator: ", "))") }

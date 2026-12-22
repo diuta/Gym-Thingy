@@ -14,7 +14,7 @@ struct ProblemFacts: Codable {
 
 // Problems already looked up, saved on the phone so they also work offline.
 enum ProblemCache {
-    private static let fileURL = URL.applicationSupportDirectory.appending(path: "problem-cache.json")
+    private static let fileURL = URL.applicationSupportDirectory.appending(path: "problem-cache-v2.json")
 
     static func key(_ problem: String) -> String {
         problem.lowercased().split(separator: " ").joined(separator: " ")

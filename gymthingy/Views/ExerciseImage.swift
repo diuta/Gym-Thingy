@@ -3,14 +3,10 @@ import SwiftUI
 struct ExerciseImage: View {
     let url: URL?
 
-    static func imageURL(exerciseID: String, pose: String) -> URL? {
-        // Some moves only have a "main" image.
-        for name in ["\(exerciseID)-\(pose)", "\(exerciseID)-main"] {
-            if let url = Bundle.main.url(forResource: name, withExtension: "webp") {
-                return url
-            }
-        }
-        return nil
+    // Media files are flattened into the bundle root, for example "0025-EIeI8Vf.jpg".
+    static func mediaURL(_ fileName: String) -> URL? {
+        let file = fileName as NSString
+        return Bundle.main.url(forResource: file.deletingPathExtension, withExtension: file.pathExtension)
     }
 
     var body: some View {
@@ -34,7 +30,7 @@ struct ExerciseThumbnail: View {
     @ScaledMetric private var size = 48.0
 
     init(exerciseID: String) {
-        url = ExerciseImage.imageURL(exerciseID: exerciseID, pose: "start")
+        url = ExerciseLibrary.shared.find(id: exerciseID).flatMap { ExerciseImage.mediaURL($0.imageFile) }
     }
 
     var body: some View {

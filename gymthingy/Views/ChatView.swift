@@ -23,6 +23,30 @@ private struct ChatScreen: View {
         _viewModel = State(initialValue: ChatViewModel(container: container))
     }
 
+    // The model writes **bold** and *italic*. Keep line breaks, fall back to plain text if it can't be read.
+    static func formatted(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    // Headings, list items and the source line get Apple text styles, so they scale with Dynamic Type.
+    @ViewBuilder
+    private func coachText(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                if line.hasPrefix("## ") {
+                    Text(line.dropFirst(3)).font(.headline).padding(.top, 6)
+                } else if line.hasPrefix("Source: ") {
+                    Text(line).font(.caption).foregroundStyle(.secondary)
+                } else if line.isEmpty {
+                    Spacer().frame(height: 4)
+                } else {
+                    Text(Self.formatted(line)).font(.body)
+                }
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             if let message = viewModel.availabilityMessage {
@@ -70,7 +94,7 @@ private struct ChatScreen: View {
                 LazyVStack(spacing: 12) {
                     ForEach(viewModel.messages) { message in
                         if message.isUser {
-                            Text(message.text)
+                            Text(Self.formatted(message.text))
                                 .foregroundStyle(.primary)
                                 .padding(.horizontal, bubblePadding * 1.4)
                                 .padding(.vertical, bubblePadding)
@@ -78,13 +102,30 @@ private struct ChatScreen: View {
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .padding(.leading, 48)
                         } else {
-                            Text(message.text)
-                                .foregroundStyle(.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 8) {
+                                coachText(message.text)
+                                if !message.suggestions.isEmpty {
+                                    HStack {
+                                        ForEach(message.suggestions) { suggestion in
+                                            Button(suggestion.title) { Task { await viewModel.tap(suggestion) } }
+                                                .buttonStyle(.bordered)
+                                                .buttonBorderShape(.capsule)
+                                                .disabled(viewModel.isAnswering)
+                                        }
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     if viewModel.isAnswering, viewModel.messages.last?.isUser == true {
-                        ProgressView().frame(maxWidth: .infinity, alignment: .leading)
+                        HStack {
+                            ProgressView()
+                            if let status = viewModel.statusText {
+                                Text(status).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding()

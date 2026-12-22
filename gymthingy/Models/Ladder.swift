@@ -27,8 +27,17 @@ extension Double {
 
 enum Ladder {
     static let levels = 1...12
+    static let startLevel = 2
     static let defaultBaseWeight = 10.0
     static let defaultWeightStep = 2.5
+
+    // Starting weight in kg. Saved weights are not changed.
+    static func baseWeight(for equipment: String) -> Double {
+        let weights: [String: Double] = [
+            "dumbbell": 5, "medicine ball": 4, "kettlebell": 8, "barbell": 20, "olympic barbell": 20,
+            "smith machine": 20, "leverage machine": 20, "trap bar": 30, "sled machine": 40]
+        return weights[equipment] ?? defaultBaseWeight
+    }
 
     static func target(for type: MoveType, level: Int,
                        baseWeight: Double = defaultBaseWeight, weightStep: Double = defaultWeightStep) -> Target {

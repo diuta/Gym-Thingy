@@ -7,29 +7,29 @@ struct ExerciseDetailView: View {
     @State private var moveLevel: MoveLevel?
     @ScaledMetric private var imageHeight = 160.0
 
-    init(exercise: Exercise, entry: PlanEntry?) {
-        _viewModel = State(initialValue: ExerciseDetailViewModel(exercise: exercise, entry: entry))
+    init(exercise: Exercise) {
+        _viewModel = State(initialValue: ExerciseDetailViewModel(exercise: exercise))
     }
 
     var body: some View {
         Form {
             Section {
-                let startURL = ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "start")
-                let peakURL = ExerciseImage.imageURL(exerciseID: viewModel.exercise.id, pose: "peak")
-                HStack {
-                    ExerciseImage(url: startURL)
-                    if startURL != peakURL {
-                        ExerciseImage(url: peakURL)
+                let animationURL = ExerciseImage.mediaURL(viewModel.exercise.animationFile)
+                Group {
+                    if animationURL != nil {
+                        AnimatedGIF(url: animationURL)
+                    } else {
+                        ExerciseImage(url: ExerciseImage.mediaURL(viewModel.exercise.imageFile))
                     }
                 }
                 .frame(height: imageHeight)
             }
 
             Section("About") {
-                Text(viewModel.exercise.description)
                 if let muscles = viewModel.musclesText {
                     LabeledContent("Muscles", value: muscles)
                 }
+                LabeledContent("Equipment", value: viewModel.exercise.equipment.prettyName)
             }
 
             if let moveLevel {
@@ -41,12 +41,6 @@ struct ExerciseDetailView: View {
                     Text("\(index + 1). \(step)")
                 }
             }
-
-            if !viewModel.exercise.tips.isEmpty {
-                Section("Tips") {
-                    ForEach(viewModel.exercise.tips, id: \.self) { Text($0) }
-                }
-            }
         }
         .navigationTitle(viewModel.exercise.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -55,22 +49,26 @@ struct ExerciseDetailView: View {
         }
     }
 
+    // Every change also updates the plan entries for this move.
+    private func binding<Value>(_ moveLevel: MoveLevel, _ path: ReferenceWritableKeyPath<MoveLevel, Value>) -> Binding<Value> {
+        Binding(get: { moveLevel[keyPath: path] }, set: {
+            moveLevel[keyPath: path] = $0
+            PlanWriter(context: context).apply(moveLevel, to: viewModel.exercise)
+        })
+    }
+
     func levelSection(_ moveLevel: MoveLevel) -> some View {
-        @Bindable var moveLevel = moveLevel
-        return Section("Level") {
-            Stepper("Level \(moveLevel.level)", value: Binding(
-                get: { moveLevel.level },
-                set: { viewModel.setLevel($0, context: context) }
-            ), in: Ladder.levels)
-            Text("Target: \(viewModel.libraryTarget(level: moveLevel.level, context: context).text)")
+        Section("Level") {
+            Stepper("Level \(moveLevel.level)", value: binding(moveLevel, \.level), in: Ladder.levels)
+            Text("Target: \(moveLevel.target(for: viewModel.exercise).text)")
                 .foregroundStyle(.secondary)
 
             if viewModel.exercise.moveType == .weighted {
                 Stepper("Base weight: \(moveLevel.baseWeight.weightText)",
-                        value: $moveLevel.baseWeight,
+                        value: binding(moveLevel, \.baseWeight),
                         in: 0...500, step: 2.5)
                 Stepper("Step per level: \(moveLevel.weightStep.weightText)",
-                        value: $moveLevel.weightStep,
+                        value: binding(moveLevel, \.weightStep),
                         in: 0...50, step: 0.5)
             }
         }

@@ -18,14 +18,11 @@ enum MoveType: String, SafeEnum {
     static var fallback: MoveType { .reps }
 }
 
-// What kind of move it is. Why it is done (training or posture) depends on where it is saved.
 enum Category: String, CaseIterable {
-    case calisthenics, gym
+    case gym, calisthenics
     case stretch = "posture" // the name exercises.json uses
 
-    static let training: [Category] = [.gym, .calisthenics]
-
-    var title: String { self == .stretch ? "Stretch & mobility" : rawValue.capitalized }
+    var title: String { self == .stretch ? "Stretch" : rawValue.capitalized }
 }
 
 // Enums decode unknown JSON values as their fallback, so one new value never breaks the whole file.
@@ -45,13 +42,9 @@ extension Exercise {
         categories.contains("posture") || name.lowercased().range(of: #"\b(stretch|pose|mobility)\b"#, options: .regularExpression) != nil
     }
 
-    // nil for stretches and Library-only moves such as cardio machines.
-    var trainingCategory: Category? {
-        Category.training.first(where: isIn)
-    }
-
-    func isIn(_ chosenCategory: Category) -> Bool {
-        categories.contains(chosenCategory.rawValue)
+    // Cardio machines have no category in the data; they count as gym.
+    var category: Category {
+        Category.allCases.first { categories.contains($0.rawValue) } ?? .gym
     }
 }
 

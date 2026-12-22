@@ -6,7 +6,7 @@ struct DayGroup {
 }
 
 @Observable class TrainViewModel {
-    var filter: Category? // nil shows gym and calisthenics together
+    var filter: Category? // nil shows every category
 
     private func shown(_ entry: PlanEntry) -> Bool {
         filter == nil || entry.category == filter

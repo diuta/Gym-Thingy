@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct LibraryView: View {
-    let choices: [Category] // categories offered in the filter
     let onPick: ((Exercise) -> Void)?
     let day: Binding<Weekday>? // picker sheet only: which day to add to
 
@@ -9,11 +8,10 @@ struct LibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showAbout = false
 
-    init(category: Category? = nil, choices: [Category] = Category.allCases, onPick: ((Exercise) -> Void)? = nil, day: Binding<Weekday>? = nil) {
-        self.choices = choices
+    init(category: Category? = nil, onPick: ((Exercise) -> Void)? = nil, day: Binding<Weekday>? = nil) {
         self.onPick = onPick
         self.day = day
-        _viewModel = State(initialValue: LibraryViewModel(category: category, choices: choices))
+        _viewModel = State(initialValue: LibraryViewModel(category: category))
     }
 
     var body: some View {
@@ -27,7 +25,10 @@ struct LibraryView: View {
                 }
                 ForEach(viewModel.results) { exercise in
                     if let onPick {
-                        Button { onPick(exercise) } label: { row(exercise) }
+                        Button { onPick(exercise) } label: {
+                            // A plain button only reacts on its content, so stretch it over the whole row.
+                            row(exercise).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                        }
                             .buttonStyle(.plain)
                     } else {
                         NavigationLink { ExerciseDetailView(exercise: exercise) } label: { row(exercise) }
@@ -94,7 +95,7 @@ struct LibraryView: View {
         Menu {
             Picker("Category", selection: $viewModel.category) {
                 Text("All categories").tag(Category?.none)
-                ForEach(choices, id: \.self) { Text($0.title).tag(Category?.some($0)) }
+                ForEach(Category.allCases, id: \.self) { Text($0.title).tag(Category?.some($0)) }
             }
             Picker("Body part", selection: $viewModel.bodyPart) {
                 Text("All body parts").tag(String?.none)

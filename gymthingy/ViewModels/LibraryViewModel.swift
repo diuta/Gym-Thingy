@@ -5,10 +5,7 @@ import Foundation
     var category: Category?
     var bodyPart: String?
 
-    private let choices: [Category]
-
-    init(category: Category? = nil, choices: [Category] = Category.allCases) {
-        self.choices = choices
+    init(category: Category? = nil) {
         self.category = category
     }
 
@@ -20,11 +17,7 @@ import Foundation
         let text = plain(searchText.trimmingCharacters(in: .whitespaces))
         return ExerciseLibrary.shared.exercises.filter { exercise in
             if !text.isEmpty && !plain(exercise.name).contains(text) { return false }
-            if let category {
-                if !exercise.isIn(category) { return false }
-            } else if choices.count < Category.allCases.count, !choices.contains(where: exercise.isIn) {
-                return false
-            }
+            if let category, exercise.category != category { return false }
             if let bodyPart, exercise.bodyPart != bodyPart { return false }
             return true
         }

@@ -3,7 +3,6 @@ import Foundation
 struct Answer {
     let text: String
     let moves: [Exercise] // the moves the text lists; empty means there is nothing to save
-    var problem: String? = nil // the body problem the moves are for; nil means training
 }
 
 // Exercise answers written by the app, so the AI never invents muscles or moves.
@@ -61,7 +60,7 @@ enum ChatAnswers {
             lines += ["", planQuestion]
         }
         lines += ["", "Source: Wikipedia, \"\(facts.sourceTitle)\""]
-        return Answer(text: lines.joined(separator: "\n"), moves: moves, problem: facts.problem)
+        return Answer(text: lines.joined(separator: "\n"), moves: moves)
     }
 
     static func exercises(for question: String) -> Answer {

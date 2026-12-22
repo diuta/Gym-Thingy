@@ -10,10 +10,8 @@ import SwiftData
         } catch {
             fatalError("Could not open the saved plan: \(error)")
         }
-        let writer = PlanWriter(context: ModelContext(container))
-        writer.moveOldPostureEntries()
         // Drop saved moves that are no longer in the library.
-        writer.removeMissingMoves()
+        PlanWriter(context: ModelContext(container)).removeMissingMoves()
     }
 
     var body: some Scene {

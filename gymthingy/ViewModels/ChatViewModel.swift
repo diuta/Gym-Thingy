@@ -22,7 +22,6 @@ class ChatViewModel {
     var messages: [ChatMessage] = []
     var isAnswering = false
     var availabilityMessage: String?
-    var statusText: String? // light grey text under the spinner, for example while searching Wikipedia
 
     private var session: LanguageModelSession?
     // Bumped by New chat so an old, still-streaming answer is ignored.
@@ -31,7 +30,6 @@ class ChatViewModel {
     private let problemLookup = ProblemLookup()
     // The moves in the last answer, saved to the plan if the user says yes.
     private var pendingMoves: [Exercise] = []
-    private var pendingProblem: String?
 
     init(container: ModelContainer) {
         self.container = container
@@ -100,18 +98,9 @@ class ChatViewModel {
 
         switch intent.kind {
         case .problem:
-            let result = await problemLookup.facts(for: intent.problem ?? trimmed) {
-                statusText = "Searching articles on Wikipedia…"
-            }
-            statusText = nil
-            switch result {
-            case .facts(let facts):
-                show(ChatAnswers.problem(facts, question: trimmed), chat: myChat)
-            case .noData(let problem):
-                reply("I don't have the data I need to answer that problem. I only recommend moves when I can find which muscles are involved, and I couldn't for \"\(problem)\".", chat: myChat)
-            case .offline:
-                reply("Couldn't reach Wikipedia. Check your connection and try again.", chat: myChat)
-            }
+            // On hold until there is posture data. ProblemLookup.facts and ChatAnswers.problem wait for it.
+            pendingMoves = [] // so a later "yes" does not save moves from an older answer
+            reply("Help with posture and body problems is coming later. For now I can pick muscle-building moves for you.", chat: myChat)
             return
         case .exerciseRequest:
             show(ChatAnswers.exercises(for: trimmed), chat: myChat)
@@ -174,18 +163,17 @@ class ChatViewModel {
         guard chat == chatNumber else { return }
         var message = ChatMessage(text: answer.text, isUser: false)
         pendingMoves = answer.moves
-        pendingProblem = answer.problem
         if !answer.moves.isEmpty {
-            message.suggestions = [Suggestion(title: answer.problem == nil ? "Yes, save it to my plan" : "Yes, save it to Posture", saves: true), Suggestion(title: "Not now", saves: false)]
+            message.suggestions = [Suggestion(title: "Yes, save it to my plan", saves: true), Suggestion(title: "Not now", saves: false)]
         }
         messages.append(message)
         isAnswering = false
     }
 
     private func savePendingMoves(on days: [Weekday], chat: Int) {
-        let result: PlanWriter.SaveResult
+        let result: (saved: [String], already: [String])
         do {
-            result = try PlanWriter(context: ModelContext(container)).save(pendingMoves, for: pendingProblem, on: days)
+            result = try PlanWriter(context: ModelContext(container)).save(pendingMoves, on: days)
         } catch {
             reply("Could not save: \(error.localizedDescription)", chat: chat)
             return
@@ -193,20 +181,13 @@ class ChatViewModel {
         pendingMoves = []
         var lines: [String] = []
         let dayNames = days.map(\.name).joined(separator: ", ")
-        if !result.training.isEmpty {
-            let names = result.training.joined(separator: ", ")
+        if !result.saved.isEmpty {
+            let names = result.saved.joined(separator: ", ")
             lines.append(days.isEmpty
                 ? "Done. Saved \(names) to Train, not scheduled yet. Pick days there."
                 : "Done. Added \(names) to Train on \(dayNames).")
         }
-        if !result.posture.isEmpty, let routine = result.routine {
-            let when = routine.weekdays.isEmpty ? "Pick its days there." : "It's on \(routine.weekdays.map(\.name).joined(separator: ", "))."
-            lines.append("Done. Saved \(result.posture.joined(separator: ", ")) to your \(routine.name) routine in Posture. \(when)")
-        } else if !days.isEmpty, let routine = result.routine {
-            lines.append("Your \(routine.name) routine is now also on \(dayNames).")
-        }
         if !result.already.isEmpty { lines.append("Already saved: \(result.already.joined(separator: ", "))") }
-        if !result.noCategory.isEmpty { lines.append("Not saved (no category): \(result.noCategory.joined(separator: ", "))") }
         reply(lines.joined(separator: "\n"), chat: chat)
     }
 

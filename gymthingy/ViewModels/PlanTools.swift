@@ -22,24 +22,15 @@ struct AddToPlanTool: Tool {
         }
 
         let context = ModelContext(container)
-        let writer = PlanWriter(context: context)
-        let place: String
-        let wasAdded: Bool
-        if exercise.isStretch {
-            let routine = writer.routine(named: PostureRoutine.generalName)
-            wasAdded = writer.add(exercise, to: routine, on: [arguments.weekday])
-            place = "the \(routine.name) routine in Posture, which includes"
-        } else {
-            wasAdded = writer.add(exercise, to: exercise.trainingCategory ?? .gym, on: arguments.weekday)
-            place = "Train on"
+        if !PlanWriter(context: context).add(exercise, on: arguments.weekday) {
+            return "\(exercise.name) is already there."
         }
         do {
             try context.save()
         } catch {
             return "Could not save: \(error.localizedDescription)"
         }
-        if !wasAdded { return "\(exercise.name) is already there." }
-        return "Added \(exercise.name) to \(place) \(arguments.weekday.name)."
+        return "Added \(exercise.name) to Train on \(arguments.weekday.name)."
     }
 }
 
